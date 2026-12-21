@@ -3,6 +3,9 @@
   const FORECAST = 'https://api.open-meteo.com/v1/forecast';
   const MARINE = 'https://marine-api.open-meteo.com/v1/marine';
   const METEOALARM = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain';
+  // Servidor propio (Cloudflare Worker, carpeta servidor/): guarda las claves de AEMET y OWM y suma los votos de todos.
+  // Vacío = la app funciona como antes (claves propias en el móvil y votos solo en el móvil).
+  const SERVER = '';
 
   // Proveedores de previsión (modelos que sirve Open-Meteo, todos gratis y sin clave).
   const MODELS = [
@@ -55,7 +58,25 @@
     const keep = list.filter(x => x.at.slice(0, 13) !== hour || x.place !== v.place);
     keep.push(v);
     await (await caches.open('cfg')).put('votes.json', new Response(JSON.stringify(keep.slice(-500))));
+    if (SERVER) {
+      try {
+        await fetch(SERVER + '/votos', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ client: await clientId(), at: v.at, place: v.place, rain: v.rain, preds: v.preds || {} }) });
+      } catch (e) {}
+    }
     return keep;
+  }
+  // Identificador anónimo del móvil, solo para no contar dos veces el mismo voto.
+  async function clientId() {
+    const c = await caches.open('cfg'), r = await c.match('id.json');
+    if (r) return (await r.json()).id;
+    const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/[^\w-]/g, '');
+    await c.put('id.json', new Response(JSON.stringify({ id }))); return id;
+  }
+  // Aciertos sumando los votos de todos los usuarios (null si no hay servidor o no responde).
+  async function sharedScores() {
+    if (!SERVER) return null;
+    try { const j = await getJSON(SERVER + '/votos'); return j && j.models ? j : null; } catch (e) { return null; }
   }
   // Aciertos de cada modelo: llueve si prevé 0,1 mm o más en esa hora.
   function scores(votes) {
@@ -244,5 +265,5 @@
     return r.json();
   }
 
-  g.WX = { rainNear, nearText, airUrl, dustWord, aqiWord, summary, MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
+  g.WX = { SERVER, sharedScores, rainNear, nearText, airUrl, dustWord, aqiWord, summary, MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
 })(self);

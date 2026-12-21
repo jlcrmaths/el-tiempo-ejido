@@ -290,6 +290,21 @@ async function loadRadar() {
 /* ---------- Otras capas: OpenWeatherMap (teselas) y AEMET (imagen del radar) ---------- */
 let radarSrc = store.get('radarSrc', 'rainviewer'), owmLayer = null;
 const keys = () => ({ aemet: store.get('aemetKey', ''), owm: store.get('owmKey', '') });
+// Con clave propia se va directo; si no, por el servidor de la app (que guarda las claves).
+const owmUrl = layer => keys().owm ? `https://tile.openweathermap.org/map/${layer}/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`
+  : WX.SERVER ? `${WX.SERVER}/owm/${layer}/{z}/{x}/{y}.png` : '';
+async function aemetImage(code, path) {
+  if (!keys().aemet) {
+    const r = await fetch(`${WX.SERVER}/aemet/radar/${code}`);
+    if (!r.ok) { const j = await r.json().catch(() => ({})); return { err: j.error || 'sin datos' }; }
+    return { blob: await r.blob() };
+  }
+  const j = await WX.getJSON('https://opendata.aemet.es/opendata/api/' + path + '?api_key=' + encodeURIComponent(keys().aemet));
+  if (j.estado === 401) throw new Error('clave no válida o caducada');
+  if (!j.datos) return { err: j.descripcion || 'sin datos' };
+  // AEMET sirve el GIF con un tipo equivocado: lo leemos como datos y lo mostramos como imagen.
+  return { blob: await (await fetch(j.datos)).blob() };
+}
 async function showSource() {
   if (!map) return;
   if (playing) togglePlay();
@@ -303,8 +318,8 @@ async function showSource() {
   if (radarSrc === 'rainviewer') { note.textContent = 'Radar de las últimas 2 horas, cada 10 minutos (RainViewer).'; return loadRadar(); }
   if (radarSrc === 'owm') {
     note.textContent = 'Lluvia del modelo de OpenWeatherMap (previsión, no radar real).';
-    if (!keys().owm) return needKey('OpenWeatherMap');
-    owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.85, maxZoom: 18, zIndex: 5, attribution: 'Lluvia © OpenWeatherMap' }).addTo(map);
+    if (!owmUrl('precipitation_new')) return needKey('OpenWeatherMap');
+    owmLayer = L.tileLayer(owmUrl('precipitation_new'), { opacity: 0.85, maxZoom: 18, maxNativeZoom: 12, zIndex: 5, attribution: 'Lluvia © OpenWeatherMap' }).addTo(map);
     return;
   }
   if (radarSrc === 'sat_ir' || radarSrc === 'sat_rgb') {
@@ -316,12 +331,12 @@ async function showSource() {
   }
   if (radarSrc === 'owm_clouds') {
     note.textContent = 'Nubosidad del modelo de OpenWeatherMap (previsión, no satélite).';
-    if (!keys().owm) return needKey('OpenWeatherMap');
-    owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.9, maxZoom: 18, zIndex: 5, attribution: 'Nubes © OpenWeatherMap' }).addTo(map);
+    if (!owmUrl('clouds_new')) return needKey('OpenWeatherMap');
+    owmLayer = L.tileLayer(owmUrl('clouds_new'), { opacity: 0.9, maxZoom: 18, maxNativeZoom: 12, zIndex: 5, attribution: 'Nubes © OpenWeatherMap' }).addTo(map);
     return;
   }
   note.textContent = 'Imagen del radar oficial de AEMET, en lugar del mapa. Se renueva cada 10 minutos. Para ver los pueblos y la alarma en el mapa, elige otra capa.';
-  if (!keys().aemet) return needKey('AEMET');
+  if (!keys().aemet && !WX.SERVER) return needKey('AEMET');
   // AEMET da una imagen propia: se muestra en lugar del mapa para no ver dos radares.
   wrap.hidden = true;
   box.hidden = false; box.textContent = 'Cargando radar de AEMET…';
@@ -334,11 +349,9 @@ async function showSource() {
   for (const [code, name] of order) {
     try {
       const path = code === 'nacional' ? 'red/radar/nacional' : 'red/radar/regional/' + code;
-      const j = await WX.getJSON('https://opendata.aemet.es/opendata/api/' + path + '?api_key=' + encodeURIComponent(keys().aemet));
-      if (j.estado === 401) throw new Error('clave no válida o caducada');
-      if (!j.datos) { err = j.descripcion || 'sin datos'; continue; }
-      // AEMET sirve el GIF con un tipo equivocado: lo leemos como datos y lo mostramos como imagen.
-      const b = await (await fetch(j.datos)).blob();
+      const got = await aemetImage(code, path);
+      if (!got.blob) { err = got.err; continue; }
+      const b = got.blob;
       // AEMET solo da la última imagen: guardamos las que vamos viendo para hacer la animación.
       const hist = await aemetHistory(code, b);
       box.innerHTML = sel;
@@ -417,7 +430,10 @@ async function loadCompare() {
   } catch (e) {}
 }
 async function renderCompare(now, full) {
-  const sc = WX.scores((await WX.readVotes()));
+  const shared = await WX.sharedScores();
+  const sc = shared ? shared.models : WX.scores((await WX.readVotes()));
+  WX.MODELS.forEach(m => { sc[m.id] = sc[m.id] || { hit: 0, n: 0 }; });
+  $('votesWho').textContent = shared ? `Aciertos con los votos de todos los usuarios (${shared.votes} respuestas).` : 'Aciertos con tus respuestas en este móvil.';
   const rate = id => sc[id].n ? sc[id].hit / sc[id].n : -1;
   const best = WX.MODELS.reduce((b, m) => (sc[m.id].n >= 3 && rate(m.id) > (b ? rate(b) : -1) ? m.id : b), null);
   const mm = v => v == null ? '–' : v.toFixed(1).replace('.', ',');

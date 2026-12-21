@@ -1,6 +1,6 @@
 // Service worker: funciona sin conexión y revisa avisos en segundo plano (Android, app instalada).
 importScripts('alerts.js');
-const VERSION = '2026-12-21.13';
+const VERSION = '2026-12-21.14';
 const SHELL = 'shell-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

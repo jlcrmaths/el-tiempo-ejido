@@ -212,10 +212,13 @@ function initMap() {
   if (!window.L) { $('map').innerHTML = '<p class="err">No se pudo cargar el mapa.</p>'; return; }
   map = L.map('map', { zoomControl: false, attributionControl: true, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false }).setView([36.78, -2.76], 10);
   // Mapa base de OpenStreetMap (CARTO ya pide clave).
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Radar RainViewer'
-  }).addTo(map);
+  // Mapa base gris claro (u oscuro de noche) de Esri, sin clave, con los nombres por encima del radar.
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches, tone = dark ? 'Dark_Gray' : 'Light_Gray';
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_' + tone;
+  L.tileLayer(ESRI + '_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Mapa © Esri, HERE, Garmin, © OpenStreetMap · Radar RainViewer' }).addTo(map);
+  map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').classList.add('leaflet-labels-pane');
+  L.tileLayer(ESRI + '_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, pane: 'labels' }).addTo(map);
+  drawRing();
   PLACES.forEach(p => {
     const m = L.marker([p.lat, p.lon], { icon: pinIcon(p, null), riseOnHover: true });
     m.on('click', () => choose(p));
@@ -234,6 +237,15 @@ function initMap() {
   showPins(true);
   map.on('zoomend', () => PLACES.forEach(p => pins[p.id].setIcon(pinIcon(p, pins[p.id]._c))));
   loadRadar();
+}
+/* Círculo del radio de la alarma alrededor del sitio elegido. */
+let ring = null, dot = null;
+function drawRing() {
+  if (!map) return;
+  const km = +store.get('rainRadius', '') || 5;
+  if (ring) map.removeLayer(ring); if (dot) map.removeLayer(dot);
+  ring = L.circle([place.lat, place.lon], { radius: km * 1000, color: '#0b3a66', weight: 2, dashArray: store.get('rainRadius', '') ? null : '6 6', fill: false, interactive: false }).addTo(map);
+  dot = L.circleMarker([place.lat, place.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#0b3a66', fillOpacity: 1, interactive: false }).addTo(map);
 }
 /* Pueblos visibles en el mapa: los elige la persona y se recuerdan. */
 let shown = store.get('shown', DEFAULT_SHOWN);
@@ -283,7 +295,7 @@ async function showSource() {
   radarLayers.forEach(l => map.removeLayer(l)); radarLayers = []; frames = [];
   if (owmLayer) { map.removeLayer(owmLayer); owmLayer = null; }
   const box = $('aemetBox'); box.hidden = true; box.textContent = '';
-  const ctl = document.querySelector('.radar-ctl'); ctl.style.visibility = radarSrc === 'rainviewer' ? 'visible' : 'hidden';
+  const ctl = document.querySelector('.radar-ctl'); ctl.style.visibility = radarSrc === 'rainviewer' ? 'visible' : 'hidden'; $('legend').style.visibility = radarSrc === 'rainviewer' || radarSrc === 'owm' ? 'visible' : 'hidden';
   const note = $('srcNote');
   if (radarSrc === 'rainviewer') { note.textContent = 'Radar de las últimas 2 horas, cada 10 minutos (RainViewer).'; return loadRadar(); }
   if (radarSrc === 'owm') {
@@ -419,7 +431,7 @@ function choose(p) {
   store.set('place', p.id);
   if (p.id === 'gps') store.set('customPlace', p);
   saveCfg();
-  fillSelect(); refreshPinSel();
+  fillSelect(); refreshPinSel(); drawRing();
   if (map && p.id !== 'gps') map.panTo([p.lat, p.lon]);
   load();
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -502,7 +514,7 @@ $('beachBtn').addEventListener('click', () => { const o = $('beachPick').hidden;
 $('beachList').addEventListener('change', () => { beachSel = [...$('beachList').querySelectorAll('input:checked')].map(i => i.value); store.set('beaches', beachSel); renderSea(seas); });
 $('rainRadius').value = store.get('rainRadius', '');
 $('rainRadius').addEventListener('change', async e => {
-  store.set('rainRadius', e.target.value); saveCfg();
+  store.set('rainRadius', e.target.value); saveCfg(); drawRing();
   if (e.target.value && 'Notification' in window && Notification.permission !== 'granted') await askNotif();
   try { const reg = await navigator.serviceWorker?.ready; if (reg && 'periodicSync' in reg) await reg.periodicSync.register('avisos', { minInterval: 3600e3 }); } catch (err) {}
   checkNear();

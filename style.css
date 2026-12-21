@@ -73,10 +73,11 @@ header{color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,4vw) 26px;
 .daysep{align-self:stretch;width:auto;flex:none;writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;font-weight:700;color:var(--mute);padding:0 2px;text-align:center}
 
 /* Map */
-#map{height:min(70vh,560px);border-radius:18px;overflow:hidden;background:#cfe3f2;z-index:0}
-.radar-ctl{display:flex;align-items:center;gap:10px;flex:1 1 260px;max-width:460px}
-.radar-ctl input{flex:1;accent-color:var(--sea);height:44px}
-.frame-time{font-weight:700;font-variant-numeric:tabular-nums;width:3.2em}
+#map{height:min(74vh,620px);border-radius:18px;overflow:hidden;background:#dfe6ec;z-index:0}
+.mapwrap{position:relative}
+.radar-ctl{position:absolute;left:12px;right:12px;bottom:40px;z-index:500;display:flex;align-items:center;gap:10px;background:rgba(10,38,70,.82);color:#fff;border-radius:30px;padding:6px 6px 6px 16px}
+.radar-ctl input{flex:1;accent-color:#ffc23d;height:44px}
+.frame-time{font:700 20px Sora,Inter,sans-serif;font-variant-numeric:tabular-nums;width:3.4em}
 .pin{transform:translate(-50%,-50%);background:#fff;color:#12202e;border-radius:14px;padding:2px 8px 2px 4px;font:600 13px Inter,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:flex;align-items:center;gap:2px;width:max-content}
 .pin svg{width:22px;height:22px}
 .pin.sel{background:var(--sea);color:#fff}
@@ -172,3 +173,9 @@ header{color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,4vw) 26px;
 .center-btn{width:34px;height:34px;background:#fff;color:#12202e;font-size:20px;line-height:1;cursor:pointer;border-radius:4px;padding:0}
 .leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}.leaflet-touch .center-btn{width:44px;height:44px}
 .near{background:var(--card);border-radius:16px;padding:12px 16px;margin-bottom:12px}.near-st{margin:8px 0 0;font-weight:600}.near-st.in{color:light-dark(#b3321c,#ff8a73)}
+.playbtn{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:#ffc23d;color:#2b2300;font-size:20px;font-weight:700;cursor:pointer}
+.legend{position:absolute;left:12px;right:12px;bottom:8px;z-index:500;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#12202e;background:rgba(255,255,255,.88);border-radius:12px;padding:3px 10px}
+.legend i{flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,#a6e3ff,#3fa9f5,#0d5bd7,#08308f,#ffd400,#ff7a00,#e0262b,#b0006b)}
+.leaflet-control-attribution{font-size:11px}
+.leaflet-bottom{bottom:96px}
+.leaflet-pane.leaflet-labels-pane{pointer-events:none}

@@ -79,18 +79,21 @@
     <div class="wrap">
       <div class="sec-head">
         <h2>Radar y nubes</h2>
-        <div class="radar-ctl">
-          <button id="play" class="small" type="button" aria-label="Reproducir radar">▶</button>
-          <input id="frame" type="range" min="0" max="0" value="0" aria-label="Momento del radar">
-          <span id="frameTime" class="frame-time">--:--</span>
-        </div>
       </div>
       <div class="pickbar"><label class="srcsel" for="radarSrc">Capa <select id="radarSrc"><option value="rainviewer">Radar RainViewer</option><option value="owm">Lluvia OpenWeatherMap</option><option value="aemet">Radar AEMET</option><option value="sat_ir">Nubes: satélite infrarrojo</option><option value="sat_rgb">Nubes: satélite en color (de día)</option><option value="owm_clouds">Nubes OpenWeatherMap</option></select></label><button id="pickBtn" class="small" type="button" aria-expanded="false" aria-controls="pick">Pueblos en el mapa</button></div>
       <div id="pick" class="pick" hidden>
         <div id="pickList" class="chips"></div>
         <div class="pick-acts"><button id="pickAll" class="small" type="button">Todos</button><button id="pickNone" class="small" type="button">Ninguno</button></div>
       </div>
-      <div id="map" role="region" aria-label="Mapa con radar de lluvia y temperaturas"></div>
+      <div class="mapwrap">
+        <div id="map" role="region" aria-label="Mapa con radar de lluvia y temperaturas"></div>
+        <div class="radar-ctl">
+          <span id="frameTime" class="frame-time">--:--</span>
+          <input id="frame" type="range" min="0" max="0" value="0" aria-label="Momento del radar">
+          <button id="play" class="playbtn" type="button" aria-label="Reproducir radar">▶</button>
+        </div>
+        <div class="legend" id="legend"><span>Débil</span><i></i><span>Fuerte</span></div>
+      </div>
       <div id="aemetBox" class="aemet" hidden></div>
       <p class="note"><span id="srcNote">Radar de las últimas 2 horas, cada 10 minutos (RainViewer).</span> Toca un pueblo para ver su previsión. Con «Pueblos en el mapa» eliges cuáles se ven.</p>
     </div>

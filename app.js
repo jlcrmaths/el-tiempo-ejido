@@ -283,6 +283,19 @@ async function showSource() {
     owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.85, maxZoom: 18, zIndex: 5, attribution: 'Lluvia © OpenWeatherMap' }).addTo(map);
     return;
   }
+  if (radarSrc === 'sat_ir' || radarSrc === 'sat_rgb') {
+    const ir = radarSrc === 'sat_ir';
+    note.textContent = ir ? 'Nubes vistas por el satélite Meteosat en infrarrojo: cuanto más blancas, más altas y frías (tormentas). Se ve de día y de noche. Imagen de EUMETSAT, se actualiza cada 15 minutos.'
+      : 'Imagen en color del satélite Meteosat (EUMETSAT): nubes blancas, tierra y mar. Solo se ve bien de día.';
+    owmLayer = L.tileLayer.wms('https://view.eumetsat.int/geoserver/ows', { layers: ir ? 'msg_fes:ir108' : 'msg_fes:rgb_naturalenhncd', format: 'image/png', transparent: true, version: '1.3.0', opacity: ir ? 0.6 : 0.75, zIndex: 5, attribution: 'Satélite © EUMETSAT' }).addTo(map);
+    return;
+  }
+  if (radarSrc === 'owm_clouds') {
+    note.textContent = 'Nubosidad del modelo de OpenWeatherMap (previsión, no satélite).';
+    if (!keys().owm) return needKey('OpenWeatherMap');
+    owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.9, maxZoom: 18, zIndex: 5, attribution: 'Nubes © OpenWeatherMap' }).addTo(map);
+    return;
+  }
   note.textContent = 'Última imagen del radar oficial de AEMET (España).';
   if (!keys().aemet) return needKey('AEMET');
   box.hidden = false; box.textContent = 'Cargando radar de AEMET…';

@@ -74,14 +74,14 @@
   <section class="band mapband">
     <div class="wrap">
       <div class="sec-head">
-        <h2>Radar de lluvia</h2>
+        <h2>Radar y nubes</h2>
         <div class="radar-ctl">
           <button id="play" class="small" type="button" aria-label="Reproducir radar">▶</button>
           <input id="frame" type="range" min="0" max="0" value="0" aria-label="Momento del radar">
           <span id="frameTime" class="frame-time">--:--</span>
         </div>
       </div>
-      <div class="pickbar"><label class="srcsel" for="radarSrc">Capa <select id="radarSrc"><option value="rainviewer">Radar RainViewer</option><option value="owm">Lluvia OpenWeatherMap</option><option value="aemet">Radar AEMET</option></select></label><button id="pickBtn" class="small" type="button" aria-expanded="false" aria-controls="pick">Pueblos en el mapa</button></div>
+      <div class="pickbar"><label class="srcsel" for="radarSrc">Capa <select id="radarSrc"><option value="rainviewer">Radar RainViewer</option><option value="owm">Lluvia OpenWeatherMap</option><option value="aemet">Radar AEMET</option><option value="sat_ir">Nubes: satélite infrarrojo</option><option value="sat_rgb">Nubes: satélite en color (de día)</option><option value="owm_clouds">Nubes OpenWeatherMap</option></select></label><button id="pickBtn" class="small" type="button" aria-expanded="false" aria-controls="pick">Pueblos en el mapa</button></div>
       <div id="pick" class="pick" hidden>
         <div id="pickList" class="chips"></div>
         <div class="pick-acts"><button id="pickAll" class="small" type="button">Todos</button><button id="pickNone" class="small" type="button">Ninguno</button></div>
@@ -102,7 +102,7 @@
       <p class="note">Lluvia en mm (ahora, hoy y mañana) y máxima de hoy de cada proveedor. Cuando algún proveedor prevé lluvia para esta hora, la app te pregunta si llueve de verdad. Con tus respuestas se cuenta qué proveedor acierta más. <button id="askNow" class="linkbtn" type="button">Responder ahora</button></p>
       <details class="keys">
         <summary>Claves gratuitas para más radares (opcional)</summary>
-        <p class="note">Se guardan solo en este móvil. AEMET: pide tu clave con tu email en <a href="https://opendata.aemet.es/centrodedescargas/altaUsuario" target="_blank" rel="noopener">AEMET OpenData</a>. OpenWeatherMap: crea una cuenta gratuita en <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">openweathermap.org</a> y copia tu "API key".</p>
+        <p class="note">Se guardan solo en este móvil. Las capas de RainViewer y las de nubes por satélite (EUMETSAT) no necesitan clave. AEMET: pide tu clave con tu email en <a href="https://opendata.aemet.es/centrodedescargas/altaUsuario" target="_blank" rel="noopener">AEMET OpenData</a>. OpenWeatherMap: crea una cuenta gratuita en <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">openweathermap.org</a> y copia tu "API key".</p>
         <label for="aemetKey">Clave de AEMET</label><input id="aemetKey" type="text" autocomplete="off" spellcheck="false">
         <label for="owmKey">Clave de OpenWeatherMap</label><input id="owmKey" type="text" autocomplete="off" spellcheck="false">
         <button id="saveKeys" class="small" type="button">Guardar claves</button> <span id="keysMsg" class="note"></span>

@@ -295,7 +295,9 @@ async function loadRadar() {
 }
 /* ---------- Otras capas: OpenWeatherMap (teselas) y AEMET (imagen del radar) ---------- */
 let radarSrc = store.get('radarSrc', 'rainviewer'), owmLayer = null;
-const keys = () => ({ aemet: store.get('aemetKey', ''), owm: store.get('owmKey', '') });
+// Las claves están en el servidor de la app; se borran las que quedaran guardadas en el móvil.
+const keys = () => ({ aemet: '', owm: '' });
+['aemetKey', 'owmKey'].forEach(k => localStorage.removeItem(k));
 // Con clave propia se va directo; si no, por el servidor de la app (que guarda las claves).
 const owmUrl = layer => keys().owm ? `https://tile.openweathermap.org/map/${layer}/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`
   : WX.SERVER ? `${WX.SERVER}/owm/${layer}/{z}/{x}/{y}.png` : '';
@@ -321,27 +323,26 @@ async function showSource() {
   const wrap = document.querySelector('.mapwrap'); if (wrap.hidden) { wrap.hidden = false; map.invalidateSize(); }
   const ctl = document.querySelector('.radar-ctl'); ctl.style.visibility = radarSrc === 'rainviewer' ? 'visible' : 'hidden'; $('legend').style.visibility = radarSrc === 'rainviewer' || radarSrc === 'owm' ? 'visible' : 'hidden';
   const note = $('srcNote');
-  if (radarSrc === 'rainviewer') { note.textContent = 'Radar de las últimas 2 horas, cada 10 minutos (RainViewer).'; return loadRadar(); }
+  if (radarSrc === 'rainviewer') { note.textContent = 'RainViewer · últimas 2 horas'; return loadRadar(); }
   if (radarSrc === 'owm') {
-    note.textContent = 'Lluvia del modelo de OpenWeatherMap (previsión, no radar real).';
+    note.textContent = 'OpenWeatherMap · previsión';
     if (!owmUrl('precipitation_new')) return needKey('OpenWeatherMap');
     owmLayer = L.tileLayer(owmUrl('precipitation_new'), { opacity: 0.85, maxZoom: 18, maxNativeZoom: 12, zIndex: 5, attribution: 'Lluvia © OpenWeatherMap' }).addTo(map);
     return;
   }
   if (radarSrc === 'sat_ir' || radarSrc === 'sat_rgb') {
     const ir = radarSrc === 'sat_ir';
-    note.textContent = ir ? 'Nubes vistas por el satélite Meteosat en infrarrojo: cuanto más blancas, más altas y frías (tormentas). Se ve de día y de noche. Imagen de EUMETSAT, se actualiza cada 15 minutos.'
-      : 'Imagen en color del satélite Meteosat (EUMETSAT): nubes blancas, tierra y mar. Solo se ve bien de día.';
+    note.textContent = 'Satélite EUMETSAT' + (ir ? '' : ' · solo de día');
     owmLayer = L.tileLayer.wms('https://view.eumetsat.int/geoserver/ows', { layers: ir ? 'msg_fes:ir108' : 'msg_fes:rgb_naturalenhncd', format: 'image/png', transparent: true, version: '1.3.0', opacity: ir ? 0.6 : 0.75, zIndex: 5, attribution: 'Satélite © EUMETSAT' }).addTo(map);
     return;
   }
   if (radarSrc === 'owm_clouds') {
-    note.textContent = 'Nubosidad del modelo de OpenWeatherMap (previsión, no satélite).';
+    note.textContent = 'OpenWeatherMap · previsión';
     if (!owmUrl('clouds_new')) return needKey('OpenWeatherMap');
     owmLayer = L.tileLayer(owmUrl('clouds_new'), { opacity: 0.9, maxZoom: 18, maxNativeZoom: 12, zIndex: 5, attribution: 'Nubes © OpenWeatherMap' }).addTo(map);
     return;
   }
-  note.textContent = 'Imagen del radar oficial de AEMET, en lugar del mapa. Se renueva cada 10 minutos. Para ver los pueblos y la alarma en el mapa, elige otra capa.';
+  note.textContent = 'AEMET · cada 10 minutos';
   if (!keys().aemet && !WX.SERVER) return needKey('AEMET');
   // AEMET da una imagen propia: se muestra en lugar del mapa para no ver dos radares.
   wrap.hidden = true;
@@ -364,8 +365,7 @@ async function showSource() {
       const img = new Image(); img.alt = 'Radar de AEMET de ' + name; box.append(img);
       const bar = document.createElement('div'); bar.className = 'aemet-ctl'; box.append(bar);
       const cap = document.createElement('p'); cap.className = 'note';
-      cap.textContent = `Radar de ${name} (AEMET).` + (code !== want ? ' El que elegiste no tiene imagen ahora mismo.' : '') + (code === 'am' || code === 'ml' ? ' El Ejido queda entre Adra y Almería, en la costa.' : '')
-        + (hist.length < 3 ? ' AEMET solo da la última imagen: la app guarda las que va viendo y, con la app abierta un rato, se anima con las de la última hora y media.' : '');
+      cap.textContent = code !== want ? `${name}: el que elegiste no tiene imagen ahora.` : '';
       box.append(cap);
       aemetAnim(img, bar, hist);
       $('aemetSel').addEventListener('change', e => { store.set('aemetRadar', e.target.value); showSource(); });
@@ -439,7 +439,7 @@ async function renderCompare(now, full) {
   const shared = await WX.sharedScores();
   const sc = shared ? shared.models : WX.scores((await WX.readVotes()));
   WX.MODELS.forEach(m => { sc[m.id] = sc[m.id] || { hit: 0, n: 0 }; });
-  $('votesWho').textContent = shared ? `Aciertos con los votos de todos los usuarios (${shared.votes} respuestas).` : 'Aciertos con tus respuestas en este móvil.';
+  $('votesWho').textContent = shared ? `Aciertos según ${shared.votes} votos.` : '';
   const rate = id => sc[id].n ? sc[id].hit / sc[id].n : -1;
   const best = WX.MODELS.reduce((b, m) => (sc[m.id].n >= 3 && rate(m.id) > (b ? rate(b) : -1) ? m.id : b), null);
   const mm = v => v == null ? '–' : v.toFixed(1).replace('.', ',');
@@ -454,7 +454,7 @@ async function renderCompare(now, full) {
 }
 function showAsk(auto) {
   const b = $('rainAsk');
-  b.innerHTML = `<h3>¿Está lloviendo ahora en ${esc(place.name)}?</h3><p>${auto ? 'Algún proveedor prevé lluvia para esta hora. ' : ''}Tu respuesta sirve para saber qué proveedor acierta más.</p>
+  b.innerHTML = `<h3>¿Está lloviendo ahora en ${esc(place.name)}?</h3><p>Tu respuesta suma aciertos a los proveedores.</p>
     <div class="row"><button type="button" data-r="1">Sí, llueve</button><button type="button" data-r="0" class="alt">No llueve</button><button type="button" data-r="x" class="alt">Ahora no</button></div>`;
   b.hidden = false;
 }
@@ -675,11 +675,6 @@ $('model').value = model;
 $('model').addEventListener('change', e => { model = e.target.value; store.set('model', model); saveCfg(); data = null; load(); });
 $('radarSrc').value = radarSrc;
 $('radarSrc').addEventListener('change', e => { radarSrc = e.target.value; store.set('radarSrc', radarSrc); showSource(); });
-$('aemetKey').value = keys().aemet; $('owmKey').value = keys().owm;
-$('saveKeys').addEventListener('click', () => {
-  store.set('aemetKey', $('aemetKey').value.trim()); store.set('owmKey', $('owmKey').value.trim());
-  $('keysMsg').textContent = 'Guardadas.'; if (radarSrc !== 'rainviewer') showSource();
-});
 $('rainAsk').addEventListener('click', e => { const r = e.target.closest('button')?.dataset.r; if (r) answer(r); });
 $('askNow').addEventListener('click', () => { showAsk(false); $('alerts').scrollIntoView({ behavior: 'smooth' }); });
 $('pickBtn').addEventListener('click', () => { const o = $('pick').hidden; $('pick').hidden = !o; $('pickBtn').setAttribute('aria-expanded', String(o)); });

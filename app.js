@@ -166,9 +166,10 @@ function renderAlerts(list, official) {
 function initMap() {
   if (!window.L) { $('map').innerHTML = '<p class="err">No se pudo cargar el mapa.</p>'; return; }
   map = L.map('map', { zoomControl: true, attributionControl: true }).setView([36.78, -2.76], 10);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 18, subdomains: 'abcd',
-    attribution: '© OpenStreetMap · © CARTO · Radar RainViewer'
+  // Mapa base de OpenStreetMap (CARTO ya pide clave).
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Radar RainViewer'
   }).addTo(map);
   PLACES.forEach(p => {
     const m = L.marker([p.lat, p.lon], { icon: pinIcon(p, null), riseOnHover: true });

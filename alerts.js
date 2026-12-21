@@ -5,7 +5,7 @@
   const METEOALARM = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain';
   // Servidor propio (Cloudflare Worker, carpeta servidor/): guarda las claves de AEMET y OWM y suma los votos de todos.
   // Vacío = la app funciona como antes (claves propias en el móvil y votos solo en el móvil).
-  const SERVER = '';
+  const SERVER = 'https://tiempo-ejido.mathgymdcr.workers.dev';
 
   // Proveedores de previsión (modelos que sirve Open-Meteo, todos gratis y sin clave).
   const MODELS = [

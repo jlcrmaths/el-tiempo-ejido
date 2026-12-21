@@ -1,4 +1,4 @@
-let aemetTimer = null; // animación del radar de AEMET
+let aemetTimer = null, userPaused = false; // animación del radar de AEMET
 {
 const PLACES = [
   { id: 'ejido', name: 'El Ejido', lat: 36.7763, lon: -2.8142 },
@@ -285,6 +285,8 @@ async function loadRadar() {
     radarLayers.forEach(l => l.addTo(map));
     const s = $('frame'); s.max = Math.max(0, frames.length - 1);
     showFrame(frames.length - 1);
+    // Se reproduce solo, salvo que el usuario lo haya pausado.
+    if (!playing && !userPaused && frames.length > 1) togglePlay();
   } catch (e) { $('frameTime').textContent = 'sin radar'; }
 }
 /* ---------- Otras capas: OpenWeatherMap (teselas) y AEMET (imagen del radar) ---------- */
@@ -471,7 +473,9 @@ function showFrame(i) {
 function togglePlay() {
   if (playing) { clearInterval(playing); playing = null; $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Reproducir radar'); return; }
   $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', 'Pausar radar');
-  playing = setInterval(() => showFrame(frameIdx + 1), 700);
+  // Se para un momento en la imagen más reciente antes de volver a empezar.
+  let hold = 0;
+  playing = setInterval(() => { if (frameIdx === frames.length - 1 && hold++ < 2) return; hold = 0; showFrame(frameIdx + 1); }, 700);
 }
 
 /* ---------- Carga ---------- */
@@ -589,7 +593,7 @@ $('gps').addEventListener('click', () => {
     if (map) map.setView([p.lat, p.lon], 10);
   }, () => { $('gps').textContent = 'Sin permiso de ubicación'; }, { timeout: 10000 });
 });
-$('play').addEventListener('click', togglePlay);
+$('play').addEventListener('click', () => { userPaused = !!playing; togglePlay(); });
 $('frame').addEventListener('input', e => { if (playing) togglePlay(); showFrame(+e.target.value); });
 $('notif').addEventListener('click', askNotif);
 $('beachList').innerHTML = SEA_POINTS.map(p => `<label class="chip"><input type="checkbox" id="bc-${p.id}" value="${p.id}"${beachSel.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('');

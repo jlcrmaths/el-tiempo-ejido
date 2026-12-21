@@ -150,6 +150,15 @@
   </div>
 </footer>
 
+<dialog id="places" class="places" aria-labelledby="plTitle">
+  <div class="pl-head"><h2 id="plTitle">Tus ubicaciones</h2><button id="plClose" class="small alt" type="button">Cerrar</button></div>
+  <form id="plSearch" class="pl-search"><label class="sr" for="plQuery">Buscar un pueblo o ciudad</label><input id="plQuery" type="search" placeholder="Buscar pueblo o ciudad" autocomplete="off" enterkeyhint="search"><button class="small" type="submit">Buscar</button></form>
+  <p id="plMsg" class="note" aria-live="polite"></p>
+  <ul id="plResults" class="pl-list"></ul>
+  <h3>En la app</h3>
+  <ul id="plList" class="pl-list"></ul>
+  <button id="plReset" class="small alt" type="button">Volver a los de serie</button>
+</dialog>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="alerts.js"></script>
 <script src="app.js"></script>

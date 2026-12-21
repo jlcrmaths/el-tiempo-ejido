@@ -1,6 +1,6 @@
 let aemetTimer = null, userPaused = false; // animación del radar de AEMET
 {
-const PLACES = [
+const BASE_PLACES = [
   { id: 'ejido', name: 'El Ejido', lat: 36.7763, lon: -2.8142 },
   { id: 'almerimar', name: 'Almerimar', lat: 36.6990, lon: -2.7960 },
   { id: 'santamaria', name: 'Santa María del Águila', lat: 36.7930, lon: -2.8070 },
@@ -16,6 +16,8 @@ const PLACES = [
   { id: 'ugijar', name: 'Ugíjar', lat: 36.9610, lon: -3.0550 }
 ];
 const DEFAULT_SHOWN = ['ejido', 'almerimar', 'roquetas', 'adra', 'almeria'];
+// Ubicaciones editables: las de serie menos las quitadas, más las añadidas por la persona.
+const buildPlaces = () => [...BASE_PLACES.filter(p => !store.get('removedPlaces', []).includes(p.id)), ...store.get('myPlaces', [])];
 // Playas del Poniente por zonas (puntos en el mar, frente a cada playa).
 const SEA_POINTS = [
   { id: 'balerma', zone: 'El Ejido', name: 'Balerma', lat: 36.715, lon: -2.885 },
@@ -33,6 +35,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+let PLACES = buildPlaces();
 let beachSel = store.get('beaches', DEFAULT_BEACHES), seas = [];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -89,6 +92,7 @@ function fillSelect() {
   const sel = $('loc');
   const opts = PLACES.map(p => `<option value="${p.id}">${esc(p.name)}</option>`);
   if (place.id === 'gps') opts.unshift(`<option value="gps">${esc(place.name)}</option>`);
+  opts.push('<option value="__edit">✎ Editar ubicaciones…</option>');
   sel.innerHTML = opts.join('');
   sel.value = place.id;
 }
@@ -580,9 +584,58 @@ async function notifyNew(list, force) {
   store.set('seenAlerts', seen);
 }
 
+/* ---------- Editar ubicaciones: buscar y añadir cualquier sitio, quitar los que no quieras ---------- */
+function placesChanged() {
+  PLACES = buildPlaces();
+  if (map) {
+    Object.keys(pins).forEach(id => { if (!PLACES.some(p => p.id === id)) { map.removeLayer(pins[id]); delete pins[id]; } });
+    PLACES.forEach(p => { if (!pins[p.id]) { const m = L.marker([p.lat, p.lon], { icon: pinIcon(p, null), riseOnHover: true }); m.on('click', () => choose(p)); pins[p.id] = m; } });
+    loadPins();
+  }
+  fillSelect(); fillPick(); refreshPinSel(); renderPlaces();
+  if (place.id !== 'gps' && !PLACES.some(p => p.id === place.id)) choose(PLACES[0]);
+}
+function renderPlaces() {
+  $('plList').innerHTML = PLACES.map(p => `<li><span>${esc(p.name)}</span><button type="button" class="small alt" data-del="${esc(p.id)}"${PLACES.length < 2 ? ' disabled' : ''} aria-label="Quitar ${esc(p.name)}">Quitar</button></li>`).join('');
+}
+function openPlaces() { renderPlaces(); $('plResults').innerHTML = ''; $('plMsg').textContent = ''; $('places').showModal(); }
+async function searchPlaces() {
+  const q = $('plQuery').value.trim();
+  if (q.length < 2) return;
+  $('plMsg').textContent = 'Buscando…'; $('plResults').innerHTML = '';
+  try {
+    const j = await WX.getJSON('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: 8, language: 'es', format: 'json' }));
+    const res = j.results || [];
+    $('plMsg').textContent = res.length ? '' : 'No encuentro ese sitio. Prueba con otro nombre.';
+    $('plResults').innerHTML = res.map((r, i) => `<li><span>${esc(r.name)}<small>${esc([r.admin2, r.admin1, r.country].filter(Boolean).filter((v, k, a) => a.indexOf(v) === k).join(', '))}</small></span><button type="button" class="small" data-add="${i}">Añadir</button></li>`).join('');
+    $('plResults').onclick = e => {
+      const b = e.target.closest('[data-add]'); if (!b) return;
+      const r = res[+b.dataset.add], id = 'u' + r.id;
+      const mine = store.get('myPlaces', []);
+      const base = BASE_PLACES.find(p => Math.abs(p.lat - r.latitude) < 0.02 && Math.abs(p.lon - r.longitude) < 0.02);
+      if (base) store.set('removedPlaces', store.get('removedPlaces', []).filter(x => x !== base.id));
+      else if (!mine.some(p => p.id === id)) { mine.push({ id, name: r.name, lat: +r.latitude.toFixed(4), lon: +r.longitude.toFixed(4) }); store.set('myPlaces', mine); }
+      const nid = base ? base.id : id;
+      if (!shown.includes(nid)) { shown.push(nid); store.set('shown', shown); }
+      b.textContent = 'Añadido'; b.disabled = true;
+      placesChanged();
+    };
+  } catch (e) { $('plMsg').textContent = 'No se pudo buscar. Revisa la conexión.'; }
+}
+$('plSearch').addEventListener('submit', e => { e.preventDefault(); searchPlaces(); });
+$('plList').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b || PLACES.length < 2) return;
+  const id = b.dataset.del;
+  if (BASE_PLACES.some(p => p.id === id)) store.set('removedPlaces', [...new Set([...store.get('removedPlaces', []), id])]);
+  else store.set('myPlaces', store.get('myPlaces', []).filter(p => p.id !== id));
+  placesChanged();
+});
+$('plReset').addEventListener('click', () => { store.set('removedPlaces', []); store.set('myPlaces', []); placesChanged(); });
+$('plClose').addEventListener('click', () => $('places').close());
+
 /* ---------- Inicio ---------- */
 fillSelect();
-$('loc').addEventListener('change', e => { const p = PLACES.find(x => x.id === e.target.value); if (p) choose(p); });
+$('loc').addEventListener('change', e => { if (e.target.value === '__edit') { e.target.value = place.id; return openPlaces(); } const p = PLACES.find(x => x.id === e.target.value); if (p) choose(p); });
 $('gps').addEventListener('click', () => {
   if (!navigator.geolocation) return;
   $('gps').textContent = 'Buscando…';

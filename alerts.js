@@ -9,12 +9,12 @@
 
   // Proveedores de previsión (modelos que sirve Open-Meteo, todos gratis y sin clave).
   const MODELS = [
-    { id: 'best_match', name: 'Automático (el mejor para la zona)', short: 'Automático' },
+    { id: 'best_match', name: 'Automático (el mejor para la zona)', short: 'Auto' },
     { id: 'ecmwf_ifs025', name: 'ECMWF (Centro Europeo)', short: 'ECMWF' },
     { id: 'gfs_seamless', name: 'GFS (NOAA, EE. UU.)', short: 'GFS' },
     { id: 'icon_seamless', name: 'ICON (DWD, Alemania)', short: 'ICON' },
-    { id: 'meteofrance_seamless', name: 'Météo-France (ARPEGE/AROME)', short: 'Météo-France' },
-    { id: 'ukmo_seamless', name: 'UK Met Office', short: 'UK Met Office' }
+    { id: 'meteofrance_seamless', name: 'Météo-France (ARPEGE/AROME)', short: 'Météo-Fr.' },
+    { id: 'ukmo_seamless', name: 'UK Met Office', short: 'UK Met' }
   ];
   function forecastUrl(lat, lon, model) {
     const p = new URLSearchParams({

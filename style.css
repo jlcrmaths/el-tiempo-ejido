@@ -193,3 +193,9 @@ header{color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,4vw) 26px;
 .pl-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--line)}
 .pl-list li span{display:flex;flex-direction:column}
 .pl-list small{opacity:.7;font-size:13px}
+.cmp{table-layout:auto}
+.cmp th.n{text-align:right}
+.cmp th,.cmp td{padding:10px 4px}
+.cmp th:first-child,.cmp td:first-child{padding-left:0}
+.cmp th:last-child,.cmp td:last-child{padding-right:0}
+.cmp .best{padding:1px 6px;margin-left:4px}

@@ -169,11 +169,10 @@ function renderSea(list) {
     const now = Date.now(), next = m.hourly ? m.hourly.wave_height.filter((v, i) => { const t = new Date(m.hourly.time[i]).getTime(); return v != null && t >= now - 36e5 && t <= now + 12 * 36e5; }) : [];
     const max12 = next.length ? Math.max(...next) : h;
     const beach = h >= 1.25 || gust >= 45 ? ['ko', 'Playa no recomendable'] : h >= 0.5 ? ['', 'Playa con oleaje'] : gust >= 30 ? ['', 'Playa con viento'] : warm >= 22 ? ['ok', 'Buen día de playa'] : ['ok', 'Mar tranquila para pasear'];
-    const fish = gust >= 35 ? ['ko', 'Pesca: demasiado viento'] : h > 1.2 ? ['ko', 'Pesca: mar demasiado movida'] : h < 0.2 ? ['', 'Pesca: mar muy quieta'] : ['ok', 'Buena para pescar desde la orilla'];
     return head + `<div class="beach"><h3>${esc(name)}</h3>
       <div class="nums"><div><span>Agua</span><b>${r0(c.sea_surface_temperature)}°</b></div><div><span>Olas</span><b>${h.toFixed(1).replace('.', ',')} m</b></div><div><span>Máx. 12 h</span><b>${max12.toFixed(1).replace('.', ',')} m</b></div></div>
       <p class="note" style="margin-top:6px">${esc(seaState(h))} · olas del ${esc(windName(c.wave_direction))} · periodo ${r0(c.wave_period)} s</p>
-      <div class="tags"><span class="tag ${beach[0]}">${esc(beach[1])}</span><span class="tag ${fish[0]}">${esc(fish[1])}</span>${data && data.daily.uv_index_max[0] >= 6 ? `<span class="tag ko">UV ${r0(data.daily.uv_index_max[0])}: protégete</span>` : ''}</div></div>`;
+      <div class="tags"><span class="tag ${beach[0]}">${esc(beach[1])}</span>${data && data.daily.uv_index_max[0] >= 6 ? `<span class="tag ko">UV ${r0(data.daily.uv_index_max[0])}: protégete</span>` : ''}</div></div>`;
   }).join('') || '<p class="note">Elige alguna playa en «Playas».</p>';
 }
 function renderWind(f) {
@@ -445,12 +444,12 @@ async function renderCompare(now, full) {
   const mm = v => v == null ? '–' : v.toFixed(1).replace('.', ',');
   const rows = WX.MODELS.map(m => {
     const d = full[m.id]?.daily;
-    const s = sc[m.id], pct = s.n ? Math.round(s.hit / s.n * 100) + '% (' + s.n + ')' : '–';
-    return `<tr class="${m.id === model ? 'sel' : ''}"><td>${esc(m.short)}${m.id === best ? '<span class="best">Mejor</span>' : ''}</td>
+    const s = sc[m.id], pct = s.n ? Math.round(s.hit / s.n * 100) + '%' : '–';
+    return `<tr class="${m.id === model ? 'sel' : ''}"><td>${esc(m.short)}${m.id === best ? '<span class="best" title="El que más acierta">★</span>' : ''}</td>
       <td class="n">${mm(now[m.id])}</td><td class="n">${d ? mm(d.precipitation_sum[0]) : '–'}</td><td class="n">${d ? mm(d.precipitation_sum[1]) : '–'}</td>
       <td class="n">${d ? Math.round(d.temperature_2m_max[0]) + '°' : '–'}</td><td class="n">${esc(pct)}</td></tr>`;
   }).join('');
-  $('compare').innerHTML = `<thead><tr><th>Proveedor</th><th>Ahora</th><th>Hoy</th><th>Mañana</th><th>Máx.</th><th>Aciertos</th></tr></thead><tbody>${rows}</tbody>`;
+  $('compare').innerHTML = `<thead><tr><th>Modelo</th><th class="n">Ahora</th><th class="n">Hoy</th><th class="n">Mañ.</th><th class="n">Máx.</th><th class="n">Acierto</th></tr></thead><tbody>${rows}</tbody>`;
 }
 function showAsk(auto) {
   const b = $('rainAsk');

@@ -210,7 +210,7 @@ function renderAlerts(list, official) {
 /* ---------- Mapa ---------- */
 function initMap() {
   if (!window.L) { $('map').innerHTML = '<p class="err">No se pudo cargar el mapa.</p>'; return; }
-  map = L.map('map', { zoomControl: true, attributionControl: true }).setView([36.78, -2.76], 10);
+  map = L.map('map', { zoomControl: false, attributionControl: true, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false }).setView([36.78, -2.76], 10);
   // Mapa base de OpenStreetMap (CARTO ya pide clave).
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
@@ -222,6 +222,15 @@ function initMap() {
     pins[p.id] = m;
   });
   refreshPinSel();
+  // Botón Centrar: vuelve a encuadrar los pueblos visibles.
+  const Center = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
+    const b = L.DomUtil.create('button', 'leaflet-bar leaflet-control center-btn');
+    b.type = 'button'; b.title = 'Centrar'; b.setAttribute('aria-label', 'Centrar el mapa'); b.textContent = '◎';
+    L.DomEvent.disableClickPropagation(b); L.DomEvent.on(b, 'click', () => showPins(true));
+    return b;
+  } });
+  L.control.zoom({ zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
+  new Center().addTo(map);
   showPins(true);
   map.on('zoomend', () => PLACES.forEach(p => pins[p.id].setIcon(pinIcon(p, pins[p.id]._c))));
   loadRadar();

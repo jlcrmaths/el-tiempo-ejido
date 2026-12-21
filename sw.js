@@ -1,6 +1,6 @@
 // Service worker: funciona sin conexión y revisa avisos en segundo plano (Android, app instalada).
 importScripts('alerts.js');
-const VERSION = '2026-12-21.8';
+const VERSION = '2026-12-21.9';
 const SHELL = 'shell-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -88,8 +88,21 @@ async function morningSummary() {
   await c.put('morning.json', new Response(JSON.stringify({ day: today })));
   await self.registration.showNotification('Buenos días', { body: WX.summary(f, cfg.name), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'resumen' });
 }
+async function nearRain() {
+  const c = await caches.open('cfg');
+  let cfg = null;
+  try { const r = await c.match('cfg.json'); if (r) cfg = await r.json(); } catch (e) {}
+  if (!cfg || !cfg.radius) return;
+  let last = 0;
+  try { const r = await c.match('near.json'); if (r) last = (await r.json()).at || 0; } catch (e) {}
+  if (Date.now() - last < 60 * 60e3) return;
+  const n = await WX.rainNear(cfg.lat, cfg.lon);
+  if (n.km == null || n.km > +cfg.radius) return;
+  await c.put('near.json', new Response(JSON.stringify({ at: Date.now() })));
+  await self.registration.showNotification(`Lluvia a menos de ${cfg.radius} km de ${cfg.name}`, { body: WX.nearText(n, +cfg.radius), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'cerca' });
+}
 self.addEventListener('periodicsync', e => {
-  if (e.tag === 'avisos') e.waitUntil(Promise.all([checkAlerts().catch(() => {}), askRain().catch(() => {}), morningSummary().catch(() => {})]));
+  if (e.tag === 'avisos') e.waitUntil(Promise.all([checkAlerts().catch(() => {}), askRain().catch(() => {}), morningSummary().catch(() => {}), nearRain().catch(() => {})]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

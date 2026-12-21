@@ -399,6 +399,7 @@ async function load() {
   }
   loadPins();
   loadCompare();
+  checkNear();
 }
 async function paint(fresh) {
   renderNow(data); renderHours(data); renderDays(data); renderSea(seas); renderWind(data); renderAir(air);
@@ -424,11 +425,30 @@ function choose(p) {
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
+/* ---------- Alarma de lluvia cercana (radar) ---------- */
+async function checkNear() {
+  const radius = +store.get('rainRadius', '') || 0, st = $('nearStatus');
+  try {
+    const p = place, n = await WX.rainNear(p.lat, p.lon);
+    if (p !== place) return;
+    const t = new Date(n.time).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    st.textContent = `${WX.nearText(n, radius)} Radar de las ${t}.`;
+    const inside = radius && n.km != null && n.km <= radius;
+    st.className = 'near-st' + (inside ? ' in' : '');
+    if (inside && 'Notification' in window && Notification.permission === 'granted' && Date.now() - store.get('nearAt', 0) > 60 * 60e3) {
+      store.set('nearAt', Date.now());
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const title = `Lluvia a menos de ${radius} km de ${place.name}`, body = WX.nearText(n, radius);
+      try { reg ? reg.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'cerca' }) : new Notification(title, { body }); } catch (e) {}
+    }
+  } catch (e) { st.textContent = 'No se pudo leer el radar ahora mismo.'; st.className = 'near-st'; }
+}
+
 /* ---------- Notificaciones ---------- */
 // El service worker no ve localStorage: le dejamos la localidad en Cache Storage.
 function saveCfg() {
   if (!('caches' in window)) return;
-  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name, id: place.id, model, morning: store.get('morning', '') })))).catch(() => {});
+  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name, id: place.id, model, morning: store.get('morning', ''), radius: store.get('rainRadius', '') })))).catch(() => {});
 }
 function notifState() {
   const b = $('notif');
@@ -480,6 +500,14 @@ $('notif').addEventListener('click', askNotif);
 $('beachList').innerHTML = SEA_POINTS.map(p => `<label class="chip"><input type="checkbox" id="bc-${p.id}" value="${p.id}"${beachSel.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('');
 $('beachBtn').addEventListener('click', () => { const o = $('beachPick').hidden; $('beachPick').hidden = !o; $('beachBtn').setAttribute('aria-expanded', String(o)); });
 $('beachList').addEventListener('change', () => { beachSel = [...$('beachList').querySelectorAll('input:checked')].map(i => i.value); store.set('beaches', beachSel); renderSea(seas); });
+$('rainRadius').value = store.get('rainRadius', '');
+$('rainRadius').addEventListener('change', async e => {
+  store.set('rainRadius', e.target.value); saveCfg();
+  if (e.target.value && 'Notification' in window && Notification.permission !== 'granted') await askNotif();
+  try { const reg = await navigator.serviceWorker?.ready; if (reg && 'periodicSync' in reg) await reg.periodicSync.register('avisos', { minInterval: 3600e3 }); } catch (err) {}
+  checkNear();
+});
+setInterval(() => { if (!document.hidden) checkNear(); }, 5 * 60e3);
 $('morning').value = store.get('morning', '');
 $('morning').addEventListener('change', async e => {
   store.set('morning', e.target.value); saveCfg();

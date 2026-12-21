@@ -56,6 +56,10 @@
 <div class="acts2"><button id="notif" class="small" type="button">Activar notificaciones</button>
         <label class="srcsel" for="morning">Resumen diario <select id="morning"><option value="">No</option><option value="6">a las 6:00</option><option value="7">a las 7:00</option><option value="8">a las 8:00</option><option value="9">a las 9:00</option><option value="10">a las 10:00</option></select></label></div>
       </div>
+      <div class="near">
+        <label class="srcsel" for="rainRadius">Alarma de lluvia cercana <select id="rainRadius"><option value="">Desactivada</option><option value="3">a 3 km</option><option value="5">a 5 km</option><option value="10">a 10 km</option><option value="20">a 20 km</option></select></label>
+        <p id="nearStatus" class="near-st" aria-live="polite"></p>
+      </div>
       <div id="rainAsk" class="ask" hidden></div>
       <div id="alertList"></div>
       <p class="note">Avisos oficiales de AEMET vía Meteoalarm para el Poniente almeriense cuando están disponibles. Si no, la app calcula avisos con umbrales aproximados a los de AEMET para esta zona. Consulta siempre <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos?w=hoy&amp;k=and" target="_blank" rel="noopener">los avisos de AEMET</a> y el <a href="https://www.juntadeandalucia.es/organismos/emergencias112andalucia.html" target="_blank" rel="noopener">112 Andalucía</a>.</p>

@@ -84,6 +84,45 @@
     const rain = (d.precipitation_probability_max[0] ?? 0) >= 40 ? `, ${d.precipitation_probability_max[0]}% de lluvia` : '';
     return `${name}: hoy ${sky}, ${Math.round(d.temperature_2m_max[0])}° de máxima y ${Math.round(d.temperature_2m_min[0])}° de mínima${rain}${wind ? `, con ${wind}` : ''}${d.wind_gusts_10m_max[0] >= 50 ? ` (rachas de ${Math.round(d.wind_gusts_10m_max[0])} km/h)` : ''}.`;
   }
+  // Alarma de lluvia cercana: mira el último radar de RainViewer alrededor de un punto.
+  // Pide un mosaico de 256 px centrado en el punto (zoom 7, ~1 km por píxel) y busca píxeles con lluvia.
+  const DIRS = ['norte', 'nordeste', 'este', 'sudeste', 'sur', 'suroeste', 'oeste', 'noroeste'];
+  async function radarAt(host, path, lat, lon) {
+    const url = `${host}${path}/256/7/${lat.toFixed(4)}/${lon.toFixed(4)}/2/0_0.png`;
+    const r = await fetch(url, { mode: 'cors' });
+    if (!r.ok) throw new Error('radar ' + r.status);
+    const bmp = await createImageBitmap(await r.blob());
+    const cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext('2d');
+    cx.drawImage(bmp, 0, 0);
+    const { data, width, height } = cx.getImageData(0, 0, bmp.width, bmp.height);
+    const kmPx = 156543.03 * Math.cos(lat * Math.PI / 180) / 128 / 1000 * (256 / width);
+    let best = null;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] < 40) continue;
+      const dx = x - width / 2, dy = y - height / 2, km = Math.hypot(dx, dy) * kmPx;
+      if (!best || km < best.km) best = { km, dx, dy };
+    }
+    if (!best) return { km: null };
+    const deg = (Math.atan2(best.dx, -best.dy) * 180 / Math.PI + 360) % 360;
+    return { km: best.km, dir: DIRS[Math.round(deg / 45) % 8] };
+  }
+  async function rainNear(lat, lon) {
+    const j = await getJSON('https://api.rainviewer.com/public/weather-maps.json');
+    const past = (j.radar && j.radar.past) || [];
+    if (!past.length) throw new Error('sin radar');
+    const last = past[past.length - 1], prev = past[Math.max(0, past.length - 4)];
+    const now = await radarAt(j.host, last.path, lat, lon);
+    let before = { km: null };
+    try { if (prev !== last) before = await radarAt(j.host, prev.path, lat, lon); } catch (e) {}
+    const approaching = now.km != null && before.km != null ? before.km - now.km > 2 : now.km != null && before.km == null;
+    return { ...now, approaching, time: last.time * 1000 };
+  }
+  function nearText(n, radius) {
+    if (n.km == null) return 'No hay lluvia en el radar en unos 120 km a la redonda.';
+    const km = Math.max(0, Math.round(n.km));
+    if (n.km <= 1.5) return 'Está lloviendo encima según el radar.';
+    return `Lluvia a ${km} km al ${n.dir}${n.approaching ? ', acercándose' : ''}${radius && n.km <= radius ? ` (dentro de tus ${radius} km)` : ''}.`;
+  }
   function marineUrl(lat, lon) {
     const p = new URLSearchParams({
       latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 3,
@@ -194,5 +233,5 @@
     return r.json();
   }
 
-  g.WX = { airUrl, dustWord, aqiWord, summary, MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
+  g.WX = { rainNear, nearText, airUrl, dustWord, aqiWord, summary, MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
 })(self);

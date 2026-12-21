@@ -317,17 +317,34 @@ async function showSource() {
     owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.9, maxZoom: 18, zIndex: 5, attribution: 'Nubes © OpenWeatherMap' }).addTo(map);
     return;
   }
-  note.textContent = 'Última imagen del radar oficial de AEMET (España).';
+  note.textContent = 'Imagen del radar oficial de AEMET. Se renueva cada 10 minutos.';
   if (!keys().aemet) return needKey('AEMET');
   box.hidden = false; box.textContent = 'Cargando radar de AEMET…';
-  try {
-    const j = await WX.getJSON('https://opendata.aemet.es/opendata/api/red/radar/nacional?api_key=' + encodeURIComponent(keys().aemet));
-    if (!j.datos) throw new Error(j.descripcion || 'sin datos');
-    const img = new Image(); img.alt = 'Radar de AEMET'; img.src = j.datos;
-    img.onerror = () => { box.textContent = 'AEMET no ha enviado la imagen. Prueba en unos minutos.'; };
-    box.textContent = ''; box.append(img);
-    const cap = document.createElement('p'); cap.className = 'note'; cap.textContent = 'Imagen de AEMET. El Ejido está en el sureste, entre Málaga y Almería.'; box.append(cap);
-  } catch (e) { box.textContent = 'No se pudo leer el radar de AEMET (' + e.message + '). Revisa la clave.'; }
+  // Radares regionales de AEMET: Almería (am), Málaga (ml), Murcia (mu) y el compuesto nacional.
+  const R = [['am', 'Almería'], ['ml', 'Málaga'], ['mu', 'Murcia'], ['nacional', 'España']];
+  const want = store.get('aemetRadar', 'am');
+  const order = [R.find(r => r[0] === want) || R[0], ...R.filter(r => r[0] !== want)];
+  const sel = `<label class="srcsel" for="aemetSel">Radar de <select id="aemetSel">${R.map(r => `<option value="${r[0]}"${r[0] === want ? ' selected' : ''}>${r[1]}</option>`).join('')}</select></label>`;
+  let err = '';
+  for (const [code, name] of order) {
+    try {
+      const path = code === 'nacional' ? 'red/radar/nacional' : 'red/radar/regional/' + code;
+      const j = await WX.getJSON('https://opendata.aemet.es/opendata/api/' + path + '?api_key=' + encodeURIComponent(keys().aemet));
+      if (j.estado === 401) throw new Error('clave no válida o caducada');
+      if (!j.datos) { err = j.descripcion || 'sin datos'; continue; }
+      // AEMET sirve el GIF con un tipo equivocado: lo leemos como datos y lo mostramos como imagen.
+      const b = await (await fetch(j.datos)).blob();
+      const url = URL.createObjectURL(new Blob([b], { type: 'image/gif' }));
+      box.innerHTML = sel;
+      const img = new Image(); img.alt = 'Radar de AEMET de ' + name; img.src = url; box.append(img);
+      const cap = document.createElement('p'); cap.className = 'note';
+      cap.textContent = `Última imagen del radar de ${name} (AEMET).` + (code !== want ? ' El que elegiste no tiene imagen ahora mismo.' : '') + (code === 'am' || code === 'ml' ? ' El Ejido queda entre Adra y Almería, en la costa.' : '');
+      box.append(cap);
+      $('aemetSel').addEventListener('change', e => { store.set('aemetRadar', e.target.value); showSource(); });
+      return;
+    } catch (e) { err = /401/.test(e.message) ? 'clave no válida o caducada' : e.message; if (/clave/.test(err)) break; }
+  }
+  box.textContent = 'No se pudo leer el radar de AEMET (' + err + ').';
 }
 function needKey(who) {
   const box = $('aemetBox'); box.hidden = false;

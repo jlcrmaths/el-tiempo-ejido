@@ -96,9 +96,20 @@
     cx.drawImage(bmp, 0, 0);
     const { data, width, height } = cx.getImageData(0, 0, bmp.width, bmp.height);
     const kmPx = 156543.03 * Math.cos(lat * Math.PI / 180) / 128 / 1000 * (256 / width);
+    // En la paleta 2 los ecos muy débiles (nubes, bruma, ecos del suelo) salen beis y semitransparentes:
+    // El azul más claro (llovizna muy débil) suele ser ruido que va y viene sobre la costa.
+    // Solo cuenta como lluvia el azul opaco desde el segundo tono o los colores fuertes (amarillo, naranja, rojo, rosa).
+    const rain = new Uint8Array(width * height);
+    for (let i = 0; i < width * height; i++) {
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+      rain[i] = a >= 200 && ((b > r + 15 && r < 120) || (r > 200 && b < 100) || (r > 180 && b > 150 && g < 120)) ? 1 : 0;
+    }
     let best = null;
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      if (data[(y * width + x) * 4 + 3] < 40) continue;
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      if (!rain[y * width + x]) continue;
+      // Ignora puntos sueltos: hacen falta al menos 3 vecinos con lluvia.
+      let nb = 0; for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) nb += rain[(y + oy) * width + x + ox];
+      if (nb < 4) continue;
       const dx = x - width / 2, dy = y - height / 2, km = Math.hypot(dx, dy) * kmPx;
       if (!best || km < best.km) best = { km, dx, dy };
     }

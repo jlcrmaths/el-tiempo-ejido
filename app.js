@@ -10,8 +10,11 @@ const PLACES = [
   { id: 'adra', name: 'Adra', lat: 36.7480, lon: -3.0200 },
   { id: 'dalias', name: 'Dalías', lat: 36.8210, lon: -2.8710 },
   { id: 'berja', name: 'Berja', lat: 36.8470, lon: -2.9480 },
-  { id: 'almeria', name: 'Almería', lat: 36.8340, lon: -2.4640 }
+  { id: 'almeria', name: 'Almería', lat: 36.8340, lon: -2.4640 },
+  { id: 'benahadux', name: 'Benahadux', lat: 36.9260, lon: -2.4590 },
+  { id: 'ugijar', name: 'Ugíjar', lat: 36.9610, lon: -3.0550 }
 ];
+const DEFAULT_SHOWN = ['ejido', 'almerimar', 'roquetas', 'adra', 'almeria'];
 const SEA_POINT = { lat: 36.68, lon: -2.80 }; // frente a Almerimar
 
 const $ = id => document.getElementById(id);
@@ -168,15 +171,29 @@ function initMap() {
     attribution: '© OpenStreetMap · © CARTO · Radar RainViewer'
   }).addTo(map);
   PLACES.forEach(p => {
-    const m = L.marker([p.lat, p.lon], { icon: pinIcon(p, null) }).addTo(map);
+    const m = L.marker([p.lat, p.lon], { icon: pinIcon(p, null), riseOnHover: true });
     m.on('click', () => choose(p));
     pins[p.id] = m;
   });
+  refreshPinSel();
+  showPins(true);
+  map.on('zoomend', () => PLACES.forEach(p => pins[p.id].setIcon(pinIcon(p, pins[p.id]._c))));
   loadRadar();
 }
+/* Pueblos visibles en el mapa: los elige la persona y se recuerdan. */
+let shown = store.get('shown', DEFAULT_SHOWN);
+function showPins(fit) {
+  if (!map) return;
+  const vis = PLACES.filter(p => shown.includes(p.id) || p.id === place.id);
+  PLACES.forEach(p => { const on = vis.includes(p); if (on && !map.hasLayer(pins[p.id])) pins[p.id].addTo(map); if (!on && map.hasLayer(pins[p.id])) map.removeLayer(pins[p.id]); });
+  if (fit && vis.length > 1) map.fitBounds(L.latLngBounds(vis.map(p => [p.lat, p.lon])), { padding: [36, 36], maxZoom: 11 });
+}
+function fillPick() {
+  $('pickList').innerHTML = PLACES.map(p => `<label class="chip"><input type="checkbox" id="pk-${p.id}" value="${p.id}"${shown.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('');
+}
 function pinIcon(p, c) {
-  const html = `<div class="pin${p.id === place.id ? ' sel' : ''}">${c ? icon(c.weather_code, c.is_day) : ''}${c ? r0(c.temperature_2m) + '° ' : ''}${esc(p.name)}</div>`;
-  return L.divIcon({ html, className: '', iconSize: null, iconAnchor: [10, 12] });
+  const html = `<div title="${esc(p.name)}" class="pin${p.id === place.id ? ' sel' : ''}">${c ? icon(c.weather_code, c.is_day) : ''}${c ? r0(c.temperature_2m) + '° ' : ''}${!c || map.getZoom() >= 10 || p.id === place.id ? esc(p.name) : ''}</div>`;
+  return L.divIcon({ html, className: '', iconSize: null, iconAnchor: [0, 0] });
 }
 async function loadPins() {
   if (!map) return;
@@ -189,7 +206,7 @@ async function loadPins() {
     (Array.isArray(arr) ? arr : [arr]).forEach((r, i) => { const p = PLACES[i]; pins[p.id].setIcon(pinIcon(p, r.current)); pins[p.id]._c = r.current; });
   } catch (e) { /* los pines se quedan sin temperatura */ }
 }
-function refreshPinSel() { PLACES.forEach(p => pins[p.id] && pins[p.id].setIcon(pinIcon(p, pins[p.id]._c))); }
+function refreshPinSel() { PLACES.forEach(p => { if (pins[p.id]) { pins[p.id].setIcon(pinIcon(p, pins[p.id]._c)); pins[p.id].setZIndexOffset(p.id === place.id ? 1000 : 0); } }); showPins(false); }
 async function loadRadar() {
   try {
     const j = await WX.getJSON('https://api.rainviewer.com/public/weather-maps.json');
@@ -313,6 +330,14 @@ $('notif').addEventListener('click', askNotif);
 notifState();
 saveCfg();
 initMap();
+fillPick();
+$('pickBtn').addEventListener('click', () => { const o = $('pick').hidden; $('pick').hidden = !o; $('pickBtn').setAttribute('aria-expanded', String(o)); });
+$('pickList').addEventListener('change', e => {
+  shown = [...$('pickList').querySelectorAll('input:checked')].map(i => i.value);
+  store.set('shown', shown); showPins(true);
+});
+$('pickNone').addEventListener('click', () => { shown = []; store.set('shown', shown); fillPick(); showPins(false); });
+$('pickAll').addEventListener('click', () => { shown = PLACES.map(p => p.id); store.set('shown', shown); fillPick(); showPins(true); });
 load();
 setInterval(() => { if (!document.hidden) { load(); loadRadar(); } }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => {

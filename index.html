@@ -79,8 +79,13 @@
           <span id="frameTime" class="frame-time">--:--</span>
         </div>
       </div>
+      <div class="pickbar"><button id="pickBtn" class="small" type="button" aria-expanded="false" aria-controls="pick">Pueblos en el mapa</button></div>
+      <div id="pick" class="pick" hidden>
+        <div id="pickList" class="chips"></div>
+        <div class="pick-acts"><button id="pickAll" class="small" type="button">Todos</button><button id="pickNone" class="small" type="button">Ninguno</button></div>
+      </div>
       <div id="map" role="region" aria-label="Mapa con radar de lluvia y temperaturas"></div>
-      <p class="note">Radar de las últimas 2 horas, cada 10 minutos (RainViewer). Toca un pueblo para ver su previsión.</p>
+      <p class="note">Radar de las últimas 2 horas, cada 10 minutos (RainViewer). Toca un pueblo para ver su previsión. Con «Pueblos en el mapa» eliges cuáles se ven.</p>
     </div>
   </section>
 

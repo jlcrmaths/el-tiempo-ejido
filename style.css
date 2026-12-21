@@ -115,3 +115,26 @@ header{color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,4vw) 26px;
 .chip input{width:20px;height:20px;accent-color:var(--sea);margin:0}
 .chip:has(input:checked){border-color:var(--sea);background:light-dark(#e3f0fb,#173250)}
 .pick-acts{display:flex;gap:8px;margin-top:10px}
+.srcsel{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.srcsel select,.keys input{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;font-size:16px}
+.pickbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.aemet{margin-top:12px;background:var(--card);border-radius:18px;padding:12px;text-align:center}
+.aemet img{max-width:100%;border-radius:10px}
+.scroll{overflow-x:auto}
+.cmp{width:100%;border-collapse:collapse;font-size:15px}
+.cmp th,.cmp td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.cmp th{font-size:13px;color:var(--mute);font-weight:600}
+.cmp td.n{text-align:right;font-variant-numeric:tabular-nums}
+.cmp tr.sel td{font-weight:700}
+.cmp .best{background:var(--sun);color:#2b2300;border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700;margin-left:6px}
+.linkbtn{background:none;border:0;color:var(--sea);font-weight:700;text-decoration:underline;padding:0;font-size:13px;min-height:auto}
+.keys{margin-top:14px}.keys summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.keys label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}.keys input{width:100%;max-width:420px}
+.keys .small{margin-top:12px}
+.ask{background:var(--sea);color:#fff;border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.ask h3{margin:0 0 4px;font-size:17px}.ask p{margin:0 0 10px;font-size:15px;opacity:.95}
+.ask .row{display:flex;gap:8px;flex-wrap:wrap}
+.ask button{min-height:44px;padding:0 18px;border-radius:22px;border:0;font-weight:700;font-size:15px;background:#fff;color:#0b3a66}
+.ask button.alt{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7)}
+.provs .sec-head .srcsel{flex:1 1 260px}.provs .srcsel select{flex:1;min-width:0}
+.cmp th,.cmp td{padding:10px 6px}

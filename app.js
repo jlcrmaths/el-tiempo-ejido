@@ -209,6 +209,7 @@ async function loadPins() {
 }
 function refreshPinSel() { PLACES.forEach(p => { if (pins[p.id]) { pins[p.id].setIcon(pinIcon(p, pins[p.id]._c)); pins[p.id].setZIndexOffset(p.id === place.id ? 1000 : 0); } }); showPins(false); }
 async function loadRadar() {
+  if (radarSrc !== 'rainviewer') return showSource();
   try {
     const j = await WX.getJSON('https://api.rainviewer.com/public/weather-maps.json');
     radarLayers.forEach(l => map.removeLayer(l));
@@ -219,6 +220,84 @@ async function loadRadar() {
     showFrame(frames.length - 1);
   } catch (e) { $('frameTime').textContent = 'sin radar'; }
 }
+/* ---------- Otras capas: OpenWeatherMap (teselas) y AEMET (imagen del radar) ---------- */
+let radarSrc = store.get('radarSrc', 'rainviewer'), owmLayer = null;
+const keys = () => ({ aemet: store.get('aemetKey', ''), owm: store.get('owmKey', '') });
+async function showSource() {
+  if (!map) return;
+  if (playing) togglePlay();
+  radarLayers.forEach(l => map.removeLayer(l)); radarLayers = []; frames = [];
+  if (owmLayer) { map.removeLayer(owmLayer); owmLayer = null; }
+  const box = $('aemetBox'); box.hidden = true; box.textContent = '';
+  const ctl = document.querySelector('.radar-ctl'); ctl.style.visibility = radarSrc === 'rainviewer' ? 'visible' : 'hidden';
+  const note = $('srcNote');
+  if (radarSrc === 'rainviewer') { note.textContent = 'Radar de las últimas 2 horas, cada 10 minutos (RainViewer).'; return loadRadar(); }
+  if (radarSrc === 'owm') {
+    note.textContent = 'Lluvia del modelo de OpenWeatherMap (previsión, no radar real).';
+    if (!keys().owm) return needKey('OpenWeatherMap');
+    owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.85, maxZoom: 18, zIndex: 5, attribution: 'Lluvia © OpenWeatherMap' }).addTo(map);
+    return;
+  }
+  note.textContent = 'Última imagen del radar oficial de AEMET (España).';
+  if (!keys().aemet) return needKey('AEMET');
+  box.hidden = false; box.textContent = 'Cargando radar de AEMET…';
+  try {
+    const j = await WX.getJSON('https://opendata.aemet.es/opendata/api/red/radar/nacional?api_key=' + encodeURIComponent(keys().aemet));
+    if (!j.datos) throw new Error(j.descripcion || 'sin datos');
+    const img = new Image(); img.alt = 'Radar de AEMET'; img.src = j.datos;
+    img.onerror = () => { box.textContent = 'AEMET no ha enviado la imagen. Prueba en unos minutos.'; };
+    box.textContent = ''; box.append(img);
+    const cap = document.createElement('p'); cap.className = 'note'; cap.textContent = 'Imagen de AEMET. El Ejido está en el sureste, entre Málaga y Almería.'; box.append(cap);
+  } catch (e) { box.textContent = 'No se pudo leer el radar de AEMET (' + e.message + '). Revisa la clave.'; }
+}
+function needKey(who) {
+  const box = $('aemetBox'); box.hidden = false;
+  box.textContent = `Para ver esta capa añade tu clave gratuita de ${who} en «Proveedores», más abajo.`;
+}
+
+/* ---------- Comparar proveedores y preguntar si llueve ---------- */
+let model = store.get('model', 'best_match'), lastNow = null;
+async function loadCompare() {
+  const forPlace = place.id;
+  try {
+    const { now, full } = await WX.rainNowByModel(place.lat, place.lon);
+    if (forPlace !== place.id) return;
+    lastNow = now;
+    await renderCompare(now, full);
+    const votes = await WX.readVotes(), hour = WX.localHourKey();
+    const answered = votes.some(v => v.at.slice(0, 13) === hour && v.place === place.id);
+    const wet = Object.values(now).some(v => v != null && v >= 0.1);
+    if (wet && !answered) showAsk(true);
+  } catch (e) {}
+}
+async function renderCompare(now, full) {
+  const sc = WX.scores((await WX.readVotes()));
+  const rate = id => sc[id].n ? sc[id].hit / sc[id].n : -1;
+  const best = WX.MODELS.reduce((b, m) => (sc[m.id].n >= 3 && rate(m.id) > (b ? rate(b) : -1) ? m.id : b), null);
+  const mm = v => v == null ? '–' : v.toFixed(1).replace('.', ',');
+  const rows = WX.MODELS.map(m => {
+    const d = full[m.id]?.daily;
+    const s = sc[m.id], pct = s.n ? Math.round(s.hit / s.n * 100) + '% (' + s.n + ')' : '–';
+    return `<tr class="${m.id === model ? 'sel' : ''}"><td>${esc(m.short)}${m.id === best ? '<span class="best">Mejor</span>' : ''}</td>
+      <td class="n">${mm(now[m.id])}</td><td class="n">${d ? mm(d.precipitation_sum[0]) : '–'}</td><td class="n">${d ? mm(d.precipitation_sum[1]) : '–'}</td>
+      <td class="n">${d ? Math.round(d.temperature_2m_max[0]) + '°' : '–'}</td><td class="n">${esc(pct)}</td></tr>`;
+  }).join('');
+  $('compare').innerHTML = `<thead><tr><th>Proveedor</th><th>Ahora</th><th>Hoy</th><th>Mañana</th><th>Máx.</th><th>Aciertos</th></tr></thead><tbody>${rows}</tbody>`;
+}
+function showAsk(auto) {
+  const b = $('rainAsk');
+  b.innerHTML = `<h3>¿Está lloviendo ahora en ${esc(place.name)}?</h3><p>${auto ? 'Algún proveedor prevé lluvia para esta hora. ' : ''}Tu respuesta sirve para saber qué proveedor acierta más.</p>
+    <div class="row"><button type="button" data-r="1">Sí, llueve</button><button type="button" data-r="0" class="alt">No llueve</button><button type="button" data-r="x" class="alt">Ahora no</button></div>`;
+  b.hidden = false;
+}
+async function answer(r) {
+  $('rainAsk').hidden = true;
+  if (r === 'x') return;
+  if (!lastNow) { try { lastNow = (await WX.rainNowByModel(place.lat, place.lon)).now; } catch (e) { lastNow = {}; } }
+  await WX.addVote({ at: WX.localHourKey(), place: place.id, rain: r === '1', preds: lastNow });
+  loadCompare();
+}
+
 function showFrame(i) {
   if (!frames.length) return;
   frameIdx = (i + frames.length) % frames.length;
@@ -236,24 +315,25 @@ function togglePlay() {
 /* ---------- Carga ---------- */
 async function load() {
   $('updated').textContent = 'Actualizando…';
-  const cached = store.get('cache-' + place.id, null);
+  const cached = store.get('cache-' + place.id + '-' + model, null);
   if (cached && !data) { data = cached.f; marine = cached.m; paint(false); }
   try {
     const [f, m] = await Promise.all([
-      WX.getJSON(WX.forecastUrl(place.lat, place.lon)),
+      WX.getJSON(WX.forecastUrl(place.lat, place.lon, model)),
       WX.getJSON(WX.marineUrl(SEA_POINT.lat, SEA_POINT.lon)).catch(() => null)
     ]);
     data = f; marine = m;
-    store.set('cache-' + place.id, { f, m, at: Date.now() });
+    store.set('cache-' + place.id + '-' + model, { f, m, at: Date.now() });
     paint(true);
   } catch (e) {
     $('updated').textContent = data ? 'Sin conexión: mostrando los últimos datos guardados.' : 'No se pudo cargar la previsión. Revisa la conexión.';
   }
   loadPins();
+  loadCompare();
 }
 async function paint(fresh) {
   renderNow(data); renderHours(data); renderDays(data); renderSea(marine);
-  const at = fresh ? new Date() : new Date(store.get('cache-' + place.id, {}).at || Date.now());
+  const at = fresh ? new Date() : new Date(store.get('cache-' + place.id + '-' + model, {}).at || Date.now());
   $('updated').textContent = `${place.name} · actualizado a las ${at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
   const calc = WX.computeAlerts(data, marine), forPlace = place.id;
   renderAlerts(calc, false);
@@ -279,7 +359,7 @@ function choose(p) {
 // El service worker no ve localStorage: le dejamos la localidad en Cache Storage.
 function saveCfg() {
   if (!('caches' in window)) return;
-  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name })))).catch(() => {});
+  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name, id: place.id })))).catch(() => {});
 }
 function notifState() {
   const b = $('notif');
@@ -332,6 +412,18 @@ notifState();
 saveCfg();
 initMap();
 fillPick();
+$('model').innerHTML = WX.MODELS.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+$('model').value = model;
+$('model').addEventListener('change', e => { model = e.target.value; store.set('model', model); data = null; load(); });
+$('radarSrc').value = radarSrc;
+$('radarSrc').addEventListener('change', e => { radarSrc = e.target.value; store.set('radarSrc', radarSrc); showSource(); });
+$('aemetKey').value = keys().aemet; $('owmKey').value = keys().owm;
+$('saveKeys').addEventListener('click', () => {
+  store.set('aemetKey', $('aemetKey').value.trim()); store.set('owmKey', $('owmKey').value.trim());
+  $('keysMsg').textContent = 'Guardadas.'; if (radarSrc !== 'rainviewer') showSource();
+});
+$('rainAsk').addEventListener('click', e => { const r = e.target.closest('button')?.dataset.r; if (r) answer(r); });
+$('askNow').addEventListener('click', () => { showAsk(false); $('alerts').scrollIntoView({ behavior: 'smooth' }); });
 $('pickBtn').addEventListener('click', () => { const o = $('pick').hidden; $('pick').hidden = !o; $('pickBtn').setAttribute('aria-expanded', String(o)); });
 $('pickList').addEventListener('change', e => {
   shown = [...$('pickList').querySelectorAll('input:checked')].map(i => i.value);
@@ -342,7 +434,7 @@ $('pickAll').addEventListener('click', () => { shown = PLACES.map(p => p.id); st
 load();
 setInterval(() => { if (!document.hidden) { load(); loadRadar(); } }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { const c = store.get('cache-' + place.id, {}); if (!c.at || Date.now() - c.at > 10 * 60e3) { load(); loadRadar(); } }
+  if (!document.hidden) { const c = store.get('cache-' + place.id + '-' + model, {}); if (!c.at || Date.now() - c.at > 10 * 60e3) { load(); loadRadar(); } }
 });
 
 let deferred;

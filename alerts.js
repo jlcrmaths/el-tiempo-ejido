@@ -4,14 +4,68 @@
   const MARINE = 'https://marine-api.open-meteo.com/v1/marine';
   const METEOALARM = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain';
 
-  function forecastUrl(lat, lon) {
+  // Proveedores de previsión (modelos que sirve Open-Meteo, todos gratis y sin clave).
+  const MODELS = [
+    { id: 'best_match', name: 'Automático (el mejor para la zona)', short: 'Automático' },
+    { id: 'ecmwf_ifs025', name: 'ECMWF (Centro Europeo)', short: 'ECMWF' },
+    { id: 'gfs_seamless', name: 'GFS (NOAA, EE. UU.)', short: 'GFS' },
+    { id: 'icon_seamless', name: 'ICON (DWD, Alemania)', short: 'ICON' },
+    { id: 'meteofrance_seamless', name: 'Météo-France (ARPEGE/AROME)', short: 'Météo-France' },
+    { id: 'ukmo_seamless', name: 'UK Met Office', short: 'UK Met Office' }
+  ];
+  function forecastUrl(lat, lon, model) {
     const p = new URLSearchParams({
       latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 10,
       current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
       hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index,is_day',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max'
     });
+    if (model && model !== 'best_match') p.set('models', model);
     return FORECAST + '?' + p;
+  }
+  // Lluvia por horas de un modelo (para comparar proveedores).
+  function rainUrl(lat, lon, model) {
+    const p = new URLSearchParams({ latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 2, hourly: 'precipitation', daily: 'precipitation_sum,temperature_2m_max', models: model });
+    return FORECAST + '?' + p;
+  }
+  function localHourKey(d = new Date()) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}`;
+  }
+  // Lo que cada modelo prevé llover en la hora actual: {modelo: mm}.
+  async function rainNowByModel(lat, lon) {
+    const key = localHourKey(), out = {}, full = {};
+    await Promise.all(MODELS.map(async m => {
+      try {
+        const j = await getJSON(rainUrl(lat, lon, m.id));
+        const i = j.hourly.time.findIndex(t => t.slice(0, 13) === key);
+        out[m.id] = i >= 0 ? (j.hourly.precipitation[i] ?? null) : null;
+        full[m.id] = j;
+      } catch (e) { out[m.id] = null; }
+    }));
+    return { now: out, full };
+  }
+  // Respuestas "¿llueve ahora?" guardadas en Cache Storage, que ven la página y el service worker.
+  async function readVotes() {
+    try { const r = await (await caches.open('cfg')).match('votes.json'); return r ? await r.json() : []; } catch (e) { return []; }
+  }
+  async function addVote(v) {
+    const list = await readVotes();
+    const hour = v.at.slice(0, 13);
+    const keep = list.filter(x => x.at.slice(0, 13) !== hour || x.place !== v.place);
+    keep.push(v);
+    await (await caches.open('cfg')).put('votes.json', new Response(JSON.stringify(keep.slice(-500))));
+    return keep;
+  }
+  // Aciertos de cada modelo: llueve si prevé 0,1 mm o más en esa hora.
+  function scores(votes) {
+    const sc = {};
+    MODELS.forEach(m => { sc[m.id] = { hit: 0, n: 0 }; });
+    votes.forEach(v => Object.entries(v.preds || {}).forEach(([id, mm]) => {
+      if (mm == null || !sc[id]) return;
+      sc[id].n++; if ((mm >= 0.1) === v.rain) sc[id].hit++;
+    }));
+    return sc;
   }
   function marineUrl(lat, lon) {
     const p = new URLSearchParams({
@@ -118,5 +172,5 @@
     return r.json();
   }
 
-  g.WX = { forecastUrl, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
+  g.WX = { MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
 })(self);

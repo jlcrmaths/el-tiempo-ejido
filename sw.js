@@ -1,6 +1,6 @@
 // Service worker: funciona sin conexión y revisa avisos en segundo plano (Android, app instalada).
 importScripts('alerts.js');
-const VERSION = '2026-12-21.4';
+const VERSION = '2026-12-21.5';
 const SHELL = 'shell-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -52,8 +52,34 @@ self.addEventListener('message', e => {
   if (e.data === 'skip') self.skipWaiting();
   if (e.data === 'version' && e.ports[0]) e.ports[0].postMessage(VERSION);
 });
-self.addEventListener('periodicsync', e => { if (e.tag === 'avisos') e.waitUntil(checkAlerts().catch(() => {})); });
+// Si algún proveedor prevé lluvia ahora, pregunta si llueve de verdad (una vez cada 3 horas como mucho).
+async function askRain() {
+  let cfg = { lat: 36.7763, lon: -2.8142, name: 'El Ejido', id: 'ejido' };
+  try { const r = await (await caches.open('cfg')).match('cfg.json'); if (r) cfg = await r.json(); } catch (e) {}
+  const c = await caches.open('cfg');
+  let last = 0;
+  try { const r = await c.match('lastask.json'); if (r) last = (await r.json()).at || 0; } catch (e) {}
+  if (Date.now() - last < 3 * 3600e3) return;
+  const { now } = await WX.rainNowByModel(cfg.lat, cfg.lon);
+  const wet = Object.values(now).some(v => v != null && v >= 0.1);
+  if (!wet) return;
+  await c.put('lastask.json', new Response(JSON.stringify({ at: Date.now() })));
+  await self.registration.showNotification(`¿Está lloviendo ahora en ${cfg.name}?`, {
+    body: 'Algún proveedor prevé lluvia ahora. Tu respuesta sirve para ver cuál acierta más.',
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'llueve',
+    actions: [{ action: 'si', title: 'Sí, llueve' }, { action: 'no', title: 'No llueve' }],
+    data: { preds: now, place: cfg.id || cfg.name, at: WX.localHourKey() }
+  });
+}
+self.addEventListener('periodicsync', e => {
+  if (e.tag === 'avisos') e.waitUntil(Promise.all([checkAlerts().catch(() => {}), askRain().catch(() => {})]));
+});
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const d = e.notification.data;
+  if (d && d.preds && (e.action === 'si' || e.action === 'no')) {
+    e.waitUntil(WX.addVote({ at: d.at, place: d.place, rain: e.action === 'si', preds: d.preds }));
+    return;
+  }
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow('./')));
 });

@@ -1,6 +1,6 @@
 // Service worker: funciona sin conexión y revisa avisos en segundo plano (Android, app instalada).
 importScripts('alerts.js');
-const VERSION = '2026-12-21.5';
+const VERSION = '2026-12-21.6';
 const SHELL = 'shell-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -32,11 +32,12 @@ async function checkAlerts() {
   let cfg = { lat: 36.7763, lon: -2.8142, name: 'El Ejido' };
   try { const r = await (await caches.open('cfg')).match('cfg.json'); if (r) cfg = await r.json(); } catch (e) {}
   const [f, m] = await Promise.all([
-    WX.getJSON(WX.forecastUrl(cfg.lat, cfg.lon)),
+    WX.getJSON(WX.forecastUrl(cfg.lat, cfg.lon, cfg.model)),
     WX.getJSON(WX.marineUrl(36.68, -2.80)).catch(() => null)
   ]);
+  const air = await WX.getJSON(WX.airUrl(cfg.lat, cfg.lon)).catch(() => null);
   const off = await WX.fetchOfficial();
-  const list = off && off.length ? off : WX.computeAlerts(f, m);
+  const list = off && off.length ? off : WX.computeAlerts(f, m, air);
   const c = await caches.open('cfg');
   let seen = {};
   try { const r = await c.match('seen.json'); if (r) seen = await r.json(); } catch (e) {}
@@ -71,8 +72,24 @@ async function askRain() {
     data: { preds: now, place: cfg.id || cfg.name, at: WX.localHourKey() }
   });
 }
+// Resumen de la mañana: Android despierta la app cuando quiere, así que se manda en la primera
+// revisión a partir de la hora elegida (y nunca después de las 13:00 ni dos veces el mismo día).
+async function morningSummary() {
+  const c = await caches.open('cfg');
+  let cfg = null;
+  try { const r = await c.match('cfg.json'); if (r) cfg = await r.json(); } catch (e) {}
+  if (!cfg || !cfg.morning) return;
+  const now = new Date(), today = WX.localHourKey(now).slice(0, 10);
+  if (now.getHours() < +cfg.morning || now.getHours() >= 13) return;
+  let last = '';
+  try { const r = await c.match('morning.json'); if (r) last = (await r.json()).day; } catch (e) {}
+  if (last === today) return;
+  const f = await WX.getJSON(WX.forecastUrl(cfg.lat, cfg.lon, cfg.model));
+  await c.put('morning.json', new Response(JSON.stringify({ day: today })));
+  await self.registration.showNotification('Buenos días', { body: WX.summary(f, cfg.name), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'resumen' });
+}
 self.addEventListener('periodicsync', e => {
-  if (e.tag === 'avisos') e.waitUntil(Promise.all([checkAlerts().catch(() => {}), askRain().catch(() => {})]));
+  if (e.tag === 'avisos') e.waitUntil(Promise.all([checkAlerts().catch(() => {}), askRain().catch(() => {}), morningSummary().catch(() => {})]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

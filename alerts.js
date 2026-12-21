@@ -67,6 +67,23 @@
     }));
     return sc;
   }
+  // Calidad del aire y polvo sahariano (CAMS, vía Open-Meteo).
+  function airUrl(lat, lon) {
+    const p = new URLSearchParams({ latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 3,
+      current: 'european_aqi,pm10,pm2_5,dust', hourly: 'dust,european_aqi' });
+    return 'https://air-quality-api.open-meteo.com/v1/air-quality?' + p;
+  }
+  const dustWord = d => d == null ? '–' : d >= 250 ? 'Calima intensa' : d >= 100 ? 'Calima' : d >= 50 ? 'Calima ligera' : 'Sin calima';
+  const aqiWord = a => a == null ? '–' : a <= 20 ? 'Buena' : a <= 40 ? 'Razonable' : a <= 60 ? 'Regular' : a <= 80 ? 'Mala' : a <= 100 ? 'Muy mala' : 'Extremadamente mala';
+  // Resumen del día en una frase (para la notificación de la mañana).
+  const WORDS = { 0: 'despejado', 1: 'casi despejado', 2: 'con intervalos nubosos', 3: 'nublado', 45: 'con niebla', 48: 'con niebla' };
+  function summary(f, name) {
+    const d = f.daily, c = d.weather_code[0];
+    const sky = WORDS[c] || (c >= 95 ? 'con tormentas' : c >= 80 ? 'con chubascos' : c >= 71 ? 'con nieve' : c >= 61 ? 'con lluvia' : c >= 51 ? 'con llovizna' : 'variable');
+    const w = d.wind_direction_10m_dominant[0], wind = w >= 225 && w <= 315 ? 'Poniente' : w >= 45 && w <= 135 ? 'Levante' : null;
+    const rain = (d.precipitation_probability_max[0] ?? 0) >= 40 ? `, ${d.precipitation_probability_max[0]}% de lluvia` : '';
+    return `${name}: hoy ${sky}, ${Math.round(d.temperature_2m_max[0])}° de máxima y ${Math.round(d.temperature_2m_min[0])}° de mínima${rain}${wind ? `, con ${wind}` : ''}${d.wind_gusts_10m_max[0] >= 50 ? ` (rachas de ${Math.round(d.wind_gusts_10m_max[0])} km/h)` : ''}.`;
+  }
   function marineUrl(lat, lon) {
     const p = new URLSearchParams({
       latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 3,
@@ -98,7 +115,7 @@
   function hh(iso) { return iso.slice(11, 16); }
 
   // Calcula avisos a partir de la previsión (próximas 72 h).
-  function computeAlerts(f, m) {
+  function computeAlerts(f, m, air) {
     const out = [];
     const add = (kind, lvl, title, text, when) => {
       if (lvl < 0) return;
@@ -132,6 +149,11 @@
       let mx = 0, at = null;
       m.hourly.wave_height.forEach((w, i) => { if (w != null && w > mx) { mx = w; at = m.hourly.time[i]; } });
       if (at) add('costeros', lvlUp(mx, T.wave), 'Fenómenos costeros', `Olas de hasta ${mx.toFixed(1)} m ${dayLabel(at)}.`, at);
+    }
+    if (air && air.hourly) {
+      let mx = 0, at = null;
+      air.hourly.dust.forEach((v, i) => { const t = new Date(air.hourly.time[i]).getTime(); if (v != null && v > mx && t > Date.now() - 36e5 && t < Date.now() + 48 * 36e5) { mx = v; at = air.hourly.time[i]; } });
+      if (at) add('calima', mx >= 250 ? 1 : mx >= 100 ? 0 : -1, 'Calima', `Polvo en suspensión de hasta ${Math.round(mx)} µg/m³ ${dayLabel(at)}. Mala visibilidad y aire cargado.`, at);
     }
     return out.sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level));
   }
@@ -172,5 +194,5 @@
     return r.json();
   }
 
-  g.WX = { MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
+  g.WX = { airUrl, dustWord, aqiWord, summary, MODELS, forecastUrl, rainUrl, rainNowByModel, readVotes, addVote, scores, localHourKey, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
 })(self);

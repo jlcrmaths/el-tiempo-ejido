@@ -53,7 +53,8 @@
     <div class="wrap">
       <div class="sec-head">
         <h2>Avisos</h2>
-        <button id="notif" class="small" type="button">Activar notificaciones</button>
+<div class="acts2"><button id="notif" class="small" type="button">Activar notificaciones</button>
+        <label class="srcsel" for="morning">Resumen diario <select id="morning"><option value="">No</option><option value="6">a las 6:00</option><option value="7">a las 7:00</option><option value="8">a las 8:00</option><option value="9">a las 9:00</option><option value="10">a las 10:00</option></select></label></div>
       </div>
       <div id="rainAsk" class="ask" hidden></div>
       <div id="alertList"></div>
@@ -116,9 +117,21 @@
         <div id="days" class="days"></div>
       </div>
       <div>
-        <h2>El mar</h2>
-        <div id="sea" class="sea"></div>
+        <h2>Aire y calima</h2>
+        <div id="air" class="air"></div>
       </div>
+    </div>
+  </section>
+
+  <section class="band seaband">
+    <div class="wrap">
+      <div class="sec-head"><h2>Viento y playas</h2><button id="beachBtn" class="small" type="button" aria-expanded="false" aria-controls="beachPick">Playas</button></div>
+      <div id="beachPick" class="pick" hidden><div id="beachList" class="chips"></div></div>
+      <div class="windsea">
+        <div id="wind" class="windcard"></div>
+        <div id="sea" class="beaches"></div>
+      </div>
+      <p class="note">Valoración orientativa de playa y pesca según olas y viento previstos (Open-Meteo). Consulta siempre las banderas de la playa.</p>
     </div>
   </section>
 </main>

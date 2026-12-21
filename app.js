@@ -15,13 +15,24 @@ const PLACES = [
   { id: 'ugijar', name: 'Ugíjar', lat: 36.9610, lon: -3.0550 }
 ];
 const DEFAULT_SHOWN = ['ejido', 'almerimar', 'roquetas', 'adra', 'almeria'];
-const SEA_POINT = { lat: 36.68, lon: -2.80 }; // frente a Almerimar
+// Playas del Poniente por zonas (puntos en el mar, frente a cada playa).
+const SEA_POINTS = [
+  { id: 'balerma', zone: 'El Ejido', name: 'Balerma', lat: 36.715, lon: -2.885 },
+  { id: 'guardias', zone: 'El Ejido', name: 'Guardias Viejas', lat: 36.695, lon: -2.835 },
+  { id: 'almerimar', zone: 'El Ejido', name: 'Almerimar', lat: 36.685, lon: -2.795 },
+  { id: 'entinas', zone: 'El Ejido', name: 'Punta Entinas', lat: 36.680, lon: -2.720 },
+  { id: 'roquetas', zone: 'Roquetas de Mar', name: 'Roquetas (Urbanización)', lat: 36.745, lon: -2.600 },
+  { id: 'aguadulce', zone: 'Roquetas de Mar', name: 'Aguadulce', lat: 36.805, lon: -2.565 },
+  { id: 'adra', zone: 'Adra', name: 'Adra', lat: 36.735, lon: -3.020 }
+];
+const DEFAULT_BEACHES = ['balerma', 'guardias', 'almerimar', 'roquetas'];
 
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+let beachSel = store.get('beaches', DEFAULT_BEACHES), seas = [];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- Iconos ---------- */
@@ -71,7 +82,7 @@ const r0 = v => v == null ? '--' : Math.round(v);
 
 /* ---------- Estado ---------- */
 let place = PLACES.find(p => p.id === store.get('place', 'ejido')) || store.get('customPlace', null) || PLACES[0];
-let data = null, marine = null, map, pins = {}, radarLayers = [], frames = [], frameIdx = 0, playing = null;
+let data = null, marine = null, air = null, map, pins = {}, radarLayers = [], frames = [], frameIdx = 0, playing = null;
 
 function fillSelect() {
   const sel = $('loc');
@@ -141,14 +152,48 @@ function renderDays(f) {
       <span class="x">${esc(DESC[D.weather_code[i]] || '')} · ${rain}rachas ${r0(D.wind_gusts_10m_max[i])} km/h ${esc(windName(D.wind_direction_10m_dominant[i]))}</span></div>`;
   }).join('');
 }
-function renderSea(m) {
-  if (!m || !m.current) { $('sea').innerHTML = '<p class="note">Sin datos del mar ahora mismo.</p>'; return; }
-  const c = m.current;
-  const state = h => h < 0.1 ? 'Calma' : h < 0.5 ? 'Rizada' : h < 1.25 ? 'Marejadilla' : h < 2.5 ? 'Marejada' : h < 4 ? 'Fuerte marejada' : 'Mar gruesa';
-  $('sea').innerHTML = `
-    <div><span>Agua</span><b>${r0(c.sea_surface_temperature)}°</b></div>
-    <div><span>Olas</span><b>${c.wave_height == null ? '--' : c.wave_height.toFixed(1)} m</b></div>
-    <div class="wide"><span>Estado del mar frente a Almerimar</span><b>${esc(state(c.wave_height ?? 0))}</b><br><small>Periodo ${r0(c.wave_period)} s · olas del ${esc(windName(c.wave_direction))}</small></div>`;
+const seaState = h => h < 0.1 ? 'Calma' : h < 0.5 ? 'Rizada' : h < 1.25 ? 'Marejadilla' : h < 2.5 ? 'Marejada' : h < 4 ? 'Fuerte marejada' : 'Mar gruesa';
+function renderSea(list) {
+  const gust = data ? data.current.wind_gusts_10m : 0, warm = data ? data.daily.temperature_2m_max[0] : 0;
+  let zone = '';
+  $('sea').innerHTML = SEA_POINTS.map((sp, k) => [sp, list[k]]).filter(([sp]) => beachSel.includes(sp.id)).map(([sp, m]) => {
+    const name = sp.name, head = sp.zone !== zone ? `<h3 class="zone">${esc(zone = sp.zone)}</h3>` : '';
+    if (!m || !m.current) return head + `<div class="beach"><h3>${esc(name)}</h3><p class="note">Sin datos del mar ahora mismo.</p></div>`;
+    const c = m.current, h = c.wave_height ?? 0;
+    // Próximas 12 horas: la ola más alta.
+    const now = Date.now(), next = m.hourly ? m.hourly.wave_height.filter((v, i) => { const t = new Date(m.hourly.time[i]).getTime(); return v != null && t >= now - 36e5 && t <= now + 12 * 36e5; }) : [];
+    const max12 = next.length ? Math.max(...next) : h;
+    const beach = h >= 1.25 || gust >= 45 ? ['ko', 'Playa no recomendable'] : h >= 0.5 ? ['', 'Playa con oleaje'] : gust >= 30 ? ['', 'Playa con viento'] : warm >= 22 ? ['ok', 'Buen día de playa'] : ['ok', 'Mar tranquila para pasear'];
+    const fish = gust >= 35 ? ['ko', 'Pesca: demasiado viento'] : h > 1.2 ? ['ko', 'Pesca: mar demasiado movida'] : h < 0.2 ? ['', 'Pesca: mar muy quieta'] : ['ok', 'Buena para pescar desde la orilla'];
+    return head + `<div class="beach"><h3>${esc(name)}</h3>
+      <div class="nums"><div><span>Agua</span><b>${r0(c.sea_surface_temperature)}°</b></div><div><span>Olas</span><b>${h.toFixed(1).replace('.', ',')} m</b></div><div><span>Máx. 12 h</span><b>${max12.toFixed(1).replace('.', ',')} m</b></div></div>
+      <p class="note" style="margin-top:6px">${esc(seaState(h))} · olas del ${esc(windName(c.wave_direction))} · periodo ${r0(c.wave_period)} s</p>
+      <div class="tags"><span class="tag ${beach[0]}">${esc(beach[1])}</span><span class="tag ${fish[0]}">${esc(fish[1])}</span>${data && data.daily.uv_index_max[0] >= 6 ? `<span class="tag ko">UV ${r0(data.daily.uv_index_max[0])}: protégete</span>` : ''}</div></div>`;
+  }).join('') || '<p class="note">Elige alguna playa en «Playas».</p>';
+}
+function renderWind(f) {
+  const c = f.current, H = f.hourly; let i0 = hourIndex(f); if (i0 < 0) i0 = 0;
+  const kind = d => { const n = windName(d); return n === 'Poniente' ? 'p' : n === 'Levante' ? 'l' : ''; };
+  const slots = [];
+  for (let i = i0; i < Math.min(i0 + 24, H.time.length); i += 3) slots.push(i);
+  // ¿Cambia el viento en las próximas 24 h?
+  const nowName = windName(c.wind_direction_10m);
+  const change = slots.map(i => ({ i, n: windName(H.wind_direction_10m[i]) })).find(x => x.n !== nowName && (x.n === 'Poniente' || x.n === 'Levante'));
+  const tip = change ? `Entra ${change.n} ${WX.dayLabel(H.time[change.i]) === 'hoy' ? 'hacia las' : WX.dayLabel(H.time[change.i]) + ' hacia las'} ${H.time[change.i].slice(11, 16)}.` : `${nowName} durante las próximas 24 horas.`;
+  $('wind').innerHTML = `<div class="big"><span class="arr" aria-hidden="true">${arrow(c.wind_direction_10m)}</span>${esc(nowName)}</div>
+    <p>${r0(c.wind_speed_10m)} km/h, rachas de ${r0(c.wind_gusts_10m)} km/h. ${esc(tip)}</p>
+    <div class="wline">${slots.map(i => `<div class="${kind(H.wind_direction_10m[i])}"><b>${H.time[i].slice(11, 13)}h</b>${esc(windName(H.wind_direction_10m[i]).slice(0, 3))}.<br>${r0(H.wind_speed_10m[i])}</div>`).join('')}</div>`;
+}
+function renderAir(a) {
+  if (!a || !a.current) { $('air').innerHTML = '<p class="note">Sin datos de la calidad del aire ahora mismo.</p>'; return; }
+  const c = a.current, now = Date.now();
+  const pts = a.hourly.time.map((t, i) => ({ t, v: a.hourly.dust[i] })).filter(p => { const ms = new Date(p.t).getTime(); return p.v != null && ms >= now - 36e5 && ms <= now + 48 * 36e5; }).filter((p, i) => i % 2 === 0);
+  const mx = Math.max(100, ...pts.map(p => p.v)), peak = pts.reduce((b, p) => (p.v > (b?.v ?? -1) ? p : b), null);
+  $('air').innerHTML = `<div class="airtop">
+      <div><span>Calidad del aire</span><b>${esc(WX.aqiWord(c.european_aqi))}</b><small>Índice europeo ${r0(c.european_aqi)} · PM10 ${r0(c.pm10)} · PM2,5 ${r0(c.pm2_5)} µg/m³</small></div>
+      <div><span>Polvo sahariano ahora</span><b>${esc(WX.dustWord(c.dust))}</b><small>${r0(c.dust)} µg/m³${peak ? ` · máx. 48 h: ${r0(peak.v)} ${esc(WX.dayLabel(peak.t))} ${peak.t.slice(11, 16)}` : ''}</small></div></div>
+    <div class="dust" role="img" aria-label="Polvo previsto en las próximas 48 horas">${pts.map(p => `<i style="height:${Math.max(4, p.v / mx * 100)}%" title="${esc(p.t.slice(11, 16))}: ${r0(p.v)} µg/m³"></i>`).join('')}</div>
+    <div class="dustlbl"><span>Ahora</span><span>Polvo en el aire, próximas 48 h</span><span>+48 h</span></div>`;
 }
 let lastAlerts = [];
 function renderAlerts(list, official) {
@@ -316,14 +361,16 @@ function togglePlay() {
 async function load() {
   $('updated').textContent = 'Actualizando…';
   const cached = store.get('cache-' + place.id + '-' + model, null);
-  if (cached && !data) { data = cached.f; marine = cached.m; paint(false); }
+  if (cached && !data) { data = cached.f; marine = cached.m; seas = cached.s || []; air = cached.a || null; paint(false); }
   try {
-    const [f, m] = await Promise.all([
+    const [f, m, b, a] = await Promise.all([
       WX.getJSON(WX.forecastUrl(place.lat, place.lon, model)),
-      WX.getJSON(WX.marineUrl(SEA_POINT.lat, SEA_POINT.lon)).catch(() => null)
+      WX.getJSON(WX.marineUrl(SEA_POINTS.map(p => p.lat).join(','), SEA_POINTS.map(p => p.lon).join(','))).then(r => Array.isArray(r) ? r : [r]).catch(() => []),
+      null,
+      WX.getJSON(WX.airUrl(place.lat, place.lon)).catch(() => null)
     ]);
-    data = f; marine = m;
-    store.set('cache-' + place.id + '-' + model, { f, m, at: Date.now() });
+    data = f; seas = m; marine = m[SEA_POINTS.findIndex(p => p.id === 'almerimar')] || null; air = a;
+    store.set('cache-' + place.id + '-' + model, { f, m: marine, s: m, a, at: Date.now() });
     paint(true);
   } catch (e) {
     $('updated').textContent = data ? 'Sin conexión: mostrando los últimos datos guardados.' : 'No se pudo cargar la previsión. Revisa la conexión.';
@@ -332,10 +379,10 @@ async function load() {
   loadCompare();
 }
 async function paint(fresh) {
-  renderNow(data); renderHours(data); renderDays(data); renderSea(marine);
+  renderNow(data); renderHours(data); renderDays(data); renderSea(seas); renderWind(data); renderAir(air);
   const at = fresh ? new Date() : new Date(store.get('cache-' + place.id + '-' + model, {}).at || Date.now());
   $('updated').textContent = `${place.name} · actualizado a las ${at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
-  const calc = WX.computeAlerts(data, marine), forPlace = place.id;
+  const calc = WX.computeAlerts(data, marine, air), forPlace = place.id;
   renderAlerts(calc, false);
   if (!fresh) return;
   const off = await WX.fetchOfficial();
@@ -359,7 +406,7 @@ function choose(p) {
 // El service worker no ve localStorage: le dejamos la localidad en Cache Storage.
 function saveCfg() {
   if (!('caches' in window)) return;
-  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name, id: place.id })))).catch(() => {});
+  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name, id: place.id, model, morning: store.get('morning', '') })))).catch(() => {});
 }
 function notifState() {
   const b = $('notif');
@@ -373,7 +420,7 @@ async function askNotif() {
     notifState();
     if (p === 'granted') {
       const reg = await navigator.serviceWorker?.ready;
-      if (reg && 'periodicSync' in reg) { try { await reg.periodicSync.register('avisos', { minInterval: 3 * 3600e3 }); } catch (e) {} }
+      if (reg && 'periodicSync' in reg) { try { await reg.periodicSync.register('avisos', { minInterval: 3600e3 }); } catch (e) {} }
       notifyNew(lastAlerts, true);
     }
   } catch (e) {}
@@ -408,13 +455,22 @@ $('gps').addEventListener('click', () => {
 $('play').addEventListener('click', togglePlay);
 $('frame').addEventListener('input', e => { if (playing) togglePlay(); showFrame(+e.target.value); });
 $('notif').addEventListener('click', askNotif);
+$('beachList').innerHTML = SEA_POINTS.map(p => `<label class="chip"><input type="checkbox" id="bc-${p.id}" value="${p.id}"${beachSel.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('');
+$('beachBtn').addEventListener('click', () => { const o = $('beachPick').hidden; $('beachPick').hidden = !o; $('beachBtn').setAttribute('aria-expanded', String(o)); });
+$('beachList').addEventListener('change', () => { beachSel = [...$('beachList').querySelectorAll('input:checked')].map(i => i.value); store.set('beaches', beachSel); renderSea(seas); });
+$('morning').value = store.get('morning', '');
+$('morning').addEventListener('change', async e => {
+  store.set('morning', e.target.value); saveCfg();
+  if (e.target.value && 'Notification' in window && Notification.permission !== 'granted') await askNotif();
+  try { const reg = await navigator.serviceWorker?.ready; if (reg && 'periodicSync' in reg) await reg.periodicSync.register('avisos', { minInterval: 3600e3 }); } catch (err) {}
+});
 notifState();
 saveCfg();
 initMap();
 fillPick();
 $('model').innerHTML = WX.MODELS.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
 $('model').value = model;
-$('model').addEventListener('change', e => { model = e.target.value; store.set('model', model); data = null; load(); });
+$('model').addEventListener('change', e => { model = e.target.value; store.set('model', model); saveCfg(); data = null; load(); });
 $('radarSrc').value = radarSrc;
 $('radarSrc').addEventListener('change', e => { radarSrc = e.target.value; store.set('radarSrc', radarSrc); showSource(); });
 $('aemetKey').value = keys().aemet; $('owmKey').value = keys().owm;

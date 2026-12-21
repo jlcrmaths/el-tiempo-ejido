@@ -138,3 +138,34 @@ header{color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,4vw) 26px;
 .ask button.alt{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7)}
 .provs .sec-head .srcsel{flex:1 1 260px}.provs .srcsel select{flex:1;min-width:0}
 .cmp th,.cmp td{padding:10px 6px}
+.acts2{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.air{display:grid;gap:10px}
+.airtop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.airtop div{background:var(--card);border-radius:16px;padding:14px}
+.airtop span{display:block;font-size:13px;color:var(--mute)}
+.airtop b{font:700 22px Sora,Inter,sans-serif}
+.airtop small{display:block;color:var(--mute);font-size:13px}
+.dust{display:flex;align-items:flex-end;gap:3px;height:64px;background:var(--card);border-radius:16px;padding:10px 12px}
+.dust i{flex:1;border-radius:3px 3px 0 0;background:#d9a25b;min-height:3px}
+.dustlbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.windsea{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px}
+@media(max-width:860px){.windsea{grid-template-columns:minmax(0,1fr)}}
+.windcard{background:linear-gradient(160deg,#0f6fc4,#1b9ad6);color:#fff;border-radius:18px;padding:16px}
+.windcard .big{font:700 30px/1.1 Sora,Inter,sans-serif;display:flex;align-items:center;gap:10px}
+.windcard .arr{display:inline-block;font-size:30px}
+.windcard p{margin:6px 0 12px;opacity:.95}
+.wline{display:flex;gap:4px}
+.wline div{flex:1;text-align:center;font-size:13px;border-radius:10px;padding:6px 0;background:rgba(255,255,255,.14)}
+.wline div.p{background:#ffc23d;color:#2b2300}.wline div.l{background:#ff6f59;color:#2b0d06}
+.wline b{display:block;font-size:13px}
+.beaches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.beaches{grid-template-columns:minmax(0,1fr)}}
+.beach{background:var(--card);border-radius:18px;padding:14px 16px}
+.beach h3{margin:0 0 8px;font-size:17px}
+.beach .nums{display:flex;gap:16px;flex-wrap:wrap}
+.beach .nums span{font-size:13px;color:var(--mute);display:block}
+.beach .nums b{font:700 22px Sora,Inter,sans-serif}
+.beach .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.beach .tag{font-size:13px;font-weight:600;border-radius:10px;padding:4px 10px;background:light-dark(#e3f0fb,#173250)}
+.beach .tag.ok{background:light-dark(#d7f3e3,#14402a)}.beach .tag.ko{background:light-dark(#ffe3dd,#4a1d16)}
+.beaches .zone{grid-column:1/-1;margin:6px 0 0;font-size:15px;color:var(--mute)}

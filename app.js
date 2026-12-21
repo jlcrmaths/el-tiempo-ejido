@@ -1,3 +1,4 @@
+let aemetTimer = null; // animación del radar de AEMET
 {
 const PLACES = [
   { id: 'ejido', name: 'El Ejido', lat: 36.7763, lon: -2.8142 },
@@ -294,7 +295,9 @@ async function showSource() {
   if (playing) togglePlay();
   radarLayers.forEach(l => map.removeLayer(l)); radarLayers = []; frames = [];
   if (owmLayer) { map.removeLayer(owmLayer); owmLayer = null; }
+  clearInterval(aemetTimer); aemetTimer = null;
   const box = $('aemetBox'); box.hidden = true; box.textContent = '';
+  const wrap = document.querySelector('.mapwrap'); if (wrap.hidden) { wrap.hidden = false; map.invalidateSize(); }
   const ctl = document.querySelector('.radar-ctl'); ctl.style.visibility = radarSrc === 'rainviewer' ? 'visible' : 'hidden'; $('legend').style.visibility = radarSrc === 'rainviewer' || radarSrc === 'owm' ? 'visible' : 'hidden';
   const note = $('srcNote');
   if (radarSrc === 'rainviewer') { note.textContent = 'Radar de las últimas 2 horas, cada 10 minutos (RainViewer).'; return loadRadar(); }
@@ -317,8 +320,10 @@ async function showSource() {
     owmLayer = L.tileLayer(`https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid=${encodeURIComponent(keys().owm)}`, { opacity: 0.9, maxZoom: 18, zIndex: 5, attribution: 'Nubes © OpenWeatherMap' }).addTo(map);
     return;
   }
-  note.textContent = 'Imagen del radar oficial de AEMET. Se renueva cada 10 minutos.';
+  note.textContent = 'Imagen del radar oficial de AEMET, en lugar del mapa. Se renueva cada 10 minutos. Para ver los pueblos y la alarma en el mapa, elige otra capa.';
   if (!keys().aemet) return needKey('AEMET');
+  // AEMET da una imagen propia: se muestra en lugar del mapa para no ver dos radares.
+  wrap.hidden = true;
   box.hidden = false; box.textContent = 'Cargando radar de AEMET…';
   // Radares regionales de AEMET: Almería (am), Málaga (ml), Murcia (mu) y el compuesto nacional.
   const R = [['am', 'Almería'], ['ml', 'Málaga'], ['mu', 'Murcia'], ['nacional', 'España']];
@@ -334,17 +339,62 @@ async function showSource() {
       if (!j.datos) { err = j.descripcion || 'sin datos'; continue; }
       // AEMET sirve el GIF con un tipo equivocado: lo leemos como datos y lo mostramos como imagen.
       const b = await (await fetch(j.datos)).blob();
-      const url = URL.createObjectURL(new Blob([b], { type: 'image/gif' }));
+      // AEMET solo da la última imagen: guardamos las que vamos viendo para hacer la animación.
+      const hist = await aemetHistory(code, b);
       box.innerHTML = sel;
-      const img = new Image(); img.alt = 'Radar de AEMET de ' + name; img.src = url; box.append(img);
+      const img = new Image(); img.alt = 'Radar de AEMET de ' + name; box.append(img);
+      const bar = document.createElement('div'); bar.className = 'aemet-ctl'; box.append(bar);
       const cap = document.createElement('p'); cap.className = 'note';
-      cap.textContent = `Última imagen del radar de ${name} (AEMET).` + (code !== want ? ' El que elegiste no tiene imagen ahora mismo.' : '') + (code === 'am' || code === 'ml' ? ' El Ejido queda entre Adra y Almería, en la costa.' : '');
+      cap.textContent = `Radar de ${name} (AEMET).` + (code !== want ? ' El que elegiste no tiene imagen ahora mismo.' : '') + (code === 'am' || code === 'ml' ? ' El Ejido queda entre Adra y Almería, en la costa.' : '')
+        + (hist.length < 3 ? ' AEMET solo da la última imagen: la app guarda las que va viendo y, con la app abierta un rato, se anima con las de la última hora y media.' : '');
       box.append(cap);
+      aemetAnim(img, bar, hist);
       $('aemetSel').addEventListener('change', e => { store.set('aemetRadar', e.target.value); showSource(); });
       return;
     } catch (e) { err = /401/.test(e.message) ? 'clave no válida o caducada' : e.message; if (/clave/.test(err)) break; }
   }
   box.textContent = 'No se pudo leer el radar de AEMET (' + err + ').';
+}
+/* Historial del radar de AEMET (Cache 'aemet'): hasta 10 imágenes de las últimas 2 h. */
+async function aemetHistory(code, blob) {
+  const c = await caches.open('aemet'), now = Date.now();
+  const keys = (await c.keys()).map(r => r.url).filter(u => u.includes('/aemet-' + code + '-'));
+  const t = u => +u.split('-').pop();
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let sig = buf.length; for (let i = 0, st = Math.max(1, buf.length >> 12); i < buf.length; i += st) sig = (sig * 31 + buf[i]) >>> 0;
+  let list = [];
+  for (const u of keys) {
+    if (now - t(u) > 2 * 3600e3) { await c.delete(u); continue; }
+    const r = await c.match(u); list.push({ at: t(u), sig: r.headers.get('x-sig'), blob: await r.blob() });
+  }
+  list.sort((a, b) => a.at - b.at);
+  if (!list.length || list[list.length - 1].sig !== String(sig)) {
+    await c.put(new Request(location.origin + '/aemet-' + code + '-' + now), new Response(blob, { headers: { 'x-sig': String(sig), 'content-type': 'image/gif' } }));
+    list.push({ at: now, sig: String(sig), blob });
+  }
+  while (list.length > 10) { const o = list.shift(); await c.delete(location.origin + '/aemet-' + code + '-' + o.at); }
+  return list.map(f => ({ at: f.at, url: URL.createObjectURL(new Blob([f.blob], { type: 'image/gif' })) }));
+}
+function aemetAnim(img, bar, hist) {
+  clearInterval(aemetTimer); aemetTimer = null;
+  let i = hist.length - 1;
+  const hm = ms => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const show = k => { i = (k + hist.length) % hist.length; img.src = hist[i].url; if (time) time.textContent = (i === hist.length - 1 ? 'Ahora · ' : 'Vista a las ') + hm(hist[i].at); };
+  let time = null;
+  if (hist.length > 1) {
+    bar.innerHTML = `<span class="ftime"></span><button class="playbtn" type="button" aria-label="Reproducir">▶</button>`;
+    time = bar.querySelector('.ftime');
+    const btn = bar.querySelector('button');
+    const stop = () => { clearInterval(aemetTimer); aemetTimer = null; btn.textContent = '▶'; btn.setAttribute('aria-label', 'Reproducir'); };
+    btn.onclick = () => {
+      if (aemetTimer) return stop();
+      btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Pausa');
+      let hold = 0;
+      aemetTimer = setInterval(() => { if (i === hist.length - 1 && hold++ < 2) return; hold = 0; show(i + 1); }, 700);
+    };
+    btn.click();
+  }
+  show(i);
 }
 function needKey(who) {
   const box = $('aemetBox'); box.hidden = false;

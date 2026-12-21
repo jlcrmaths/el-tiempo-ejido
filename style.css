@@ -179,3 +179,6 @@ header{color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,4vw) 26px;
 .leaflet-control-attribution{font-size:11px}
 .leaflet-bottom{bottom:96px}
 .leaflet-pane.leaflet-labels-pane{pointer-events:none}
+.aemet-ctl{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:8px}
+.aemet-ctl:empty{display:none}
+.aemet-ctl .ftime{font-weight:700;font-variant-numeric:tabular-nums}

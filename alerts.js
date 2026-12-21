@@ -1,0 +1,122 @@
+// Lógica compartida entre la página y el service worker: avisos y llamadas a Open-Meteo.
+(function (g) {
+  const FORECAST = 'https://api.open-meteo.com/v1/forecast';
+  const MARINE = 'https://marine-api.open-meteo.com/v1/marine';
+  const METEOALARM = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain';
+
+  function forecastUrl(lat, lon) {
+    const p = new URLSearchParams({
+      latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 10,
+      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+      hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index,is_day',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max'
+    });
+    return FORECAST + '?' + p;
+  }
+  function marineUrl(lat, lon) {
+    const p = new URLSearchParams({
+      latitude: lat, longitude: lon, timezone: 'Europe/Madrid', forecast_days: 3,
+      current: 'wave_height,wave_direction,wave_period,sea_surface_temperature',
+      hourly: 'wave_height'
+    });
+    return MARINE + '?' + p;
+  }
+
+  // Umbrales aproximados al plan Meteoalerta de AEMET para "Poniente y Almería capital".
+  const T = {
+    tmax: [38, 41, 44], tmin: [1, -2, -5],
+    gust: [70, 90, 120], rain1h: [15, 30, 60], rain12h: [40, 80, 120], wave: [2.5, 4, 6]
+  };
+  const LEVELS = ['yellow', 'orange', 'red'];
+  const LNAME = { yellow: 'Amarillo', orange: 'Naranja', red: 'Rojo' };
+  function lvlUp(v, th) { let l = -1; th.forEach((t, i) => { if (v >= t) l = i; }); return l; }
+  function lvlDown(v, th) { let l = -1; th.forEach((t, i) => { if (v <= t) l = i; }); return l; }
+
+  function dayLabel(iso) {
+    const d = new Date(iso.length > 10 ? iso : iso + 'T12:00');
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const dd = new Date(d); dd.setHours(0, 0, 0, 0);
+    const diff = Math.round((dd - today) / 864e5);
+    if (diff === 0) return 'hoy';
+    if (diff === 1) return 'mañana';
+    return d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' });
+  }
+  function hh(iso) { return iso.slice(11, 16); }
+
+  // Calcula avisos a partir de la previsión (próximas 72 h).
+  function computeAlerts(f, m) {
+    const out = [];
+    const add = (kind, lvl, title, text, when) => {
+      if (lvl < 0) return;
+      const ex = out.find(a => a.kind === kind);
+      if (ex && LEVELS.indexOf(ex.level) >= lvl) return;
+      const a = { kind, level: LEVELS[lvl], levelName: LNAME[LEVELS[lvl]], title, text, when, source: 'app' };
+      if (ex) Object.assign(ex, a); else out.push(a);
+    };
+    if (!f || !f.daily) return out;
+    const D = f.daily;
+    for (let i = 0; i < Math.min(3, D.time.length); i++) {
+      const when = dayLabel(D.time[i]);
+      add('calor', lvlUp(D.temperature_2m_max[i], T.tmax), 'Calor', `Máxima de ${Math.round(D.temperature_2m_max[i])} °C ${when}.`, D.time[i]);
+      add('frio', lvlDown(D.temperature_2m_min[i], T.tmin), 'Frío', `Mínima de ${Math.round(D.temperature_2m_min[i])} °C ${when}.`, D.time[i]);
+    }
+    const H = f.hourly; const now = Date.now();
+    let storm = null;
+    for (let i = 0; i < H.time.length; i++) {
+      const t = new Date(H.time[i]).getTime();
+      if (t < now - 36e5 || t > now + 72 * 36e5) continue;
+      const when = `${dayLabel(H.time[i])} a las ${hh(H.time[i])}`;
+      const g = H.wind_gusts_10m[i] || 0, pr = H.precipitation[i] || 0;
+      add('viento', lvlUp(g, T.gust), 'Viento', `Rachas de hasta ${Math.round(g)} km/h ${when}.`, H.time[i]);
+      add('lluvia', lvlUp(pr, T.rain1h), 'Lluvia intensa', `${pr.toFixed(1)} mm en una hora ${when}.`, H.time[i]);
+      let s12 = 0; for (let k = i; k < Math.min(i + 12, H.time.length); k++) s12 += H.precipitation[k] || 0;
+      add('lluvia12', lvlUp(s12, T.rain12h), 'Lluvia acumulada', `${Math.round(s12)} mm en 12 horas desde ${when}.`, H.time[i]);
+      if (!storm && H.weather_code[i] >= 95 && H.precipitation_probability[i] >= 40) storm = { when, t: H.time[i] };
+    }
+    if (storm) add('tormenta', 0, 'Tormentas', `Posibles tormentas ${storm.when}.`, storm.t);
+    if (m && m.hourly) {
+      let mx = 0, at = null;
+      m.hourly.wave_height.forEach((w, i) => { if (w != null && w > mx) { mx = w; at = m.hourly.time[i]; } });
+      if (at) add('costeros', lvlUp(mx, T.wave), 'Fenómenos costeros', `Olas de hasta ${mx.toFixed(1)} m ${dayLabel(at)}.`, at);
+    }
+    return out.sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level));
+  }
+
+  // Avisos oficiales (AEMET a través de Meteoalarm). Devuelve null si no se pueden leer.
+  async function fetchOfficial() {
+    try {
+      const r = await fetch(METEOALARM, { cache: 'no-store' });
+      if (!r.ok) return null;
+      const j = await r.json();
+      const out = [];
+      const now = Date.now();
+      for (const w of j.warnings || []) {
+        const infos = (w.alert && w.alert.info) || [];
+        const info = infos.find(i => /^es/i.test(i.language || '')) || infos[0];
+        if (!info) continue;
+        const areas = (info.area || []).map(a => a.areaDesc || '').join(' · ');
+        if (!/poniente|almer/i.test(areas)) continue;
+        const exp = new Date(info.expires || info.ends || 0).getTime();
+        if (exp && exp < now) continue;
+        const lv = ((info.parameter || []).find(p => p.valueName === 'awareness_level') || {}).value || '';
+        const level = /red|rojo/i.test(lv) ? 'red' : /orange|naranja/i.test(lv) ? 'orange' : /yellow|amarillo/i.test(lv) ? 'yellow' : null;
+        if (!level) continue;
+        out.push({
+          kind: 'oficial-' + (w.uuid || info.event), level, levelName: LNAME[level],
+          title: info.event || info.headline || 'Aviso', source: 'aemet',
+          text: [info.description || info.headline || '', areas].filter(Boolean).join(' — '),
+          when: info.onset || info.effective || '', until: info.expires || ''
+        });
+      }
+      return out.sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level));
+    } catch (e) { return null; }
+  }
+
+  async function getJSON(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  g.WX = { forecastUrl, marineUrl, computeAlerts, fetchOfficial, getJSON, dayLabel };
+})(self);

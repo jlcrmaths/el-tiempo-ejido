@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>El tiempo en El Ejido</title>
+<meta name="description" content="Previsión del tiempo para El Ejido y el Poniente almeriense: por horas, 10 días, radar de lluvia en el mapa y avisos.">
+<meta name="theme-color" content="#1677c9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="hero" class="sky-clear-day">
+  <div class="wrap">
+    <div class="top">
+      <label class="place" for="loc"><span class="sr">Localidad</span>
+        <select id="loc"></select>
+      </label>
+      <div class="acts"><button id="gps" class="ghost" type="button" title="Usar mi ubicación">Mi ubicación</button><button id="upd" class="ghost" type="button" title="Descargar la última versión de la app y los datos">Actualizar</button></div>
+    </div>
+    <div class="now">
+      <div class="now-main">
+        <div id="nowIcon" class="big-icon" aria-hidden="true"></div>
+        <div>
+          <div class="temp"><span id="nowTemp">--</span><span class="deg">°</span></div>
+          <div id="nowDesc" class="desc">Cargando…</div>
+          <div id="nowRange" class="range"></div>
+        </div>
+      </div>
+      <ul class="facts">
+        <li><span>Sensación</span><b id="fFeel">--</b></li>
+        <li><span>Viento</span><b id="fWind">--</b></li>
+        <li><span>Rachas</span><b id="fGust">--</b></li>
+        <li><span>Humedad</span><b id="fHum">--</b></li>
+        <li><span>Presión</span><b id="fPres">--</b></li>
+        <li><span>Índice UV</span><b id="fUv">--</b></li>
+        <li><span>Amanecer</span><b id="fRise">--</b></li>
+        <li><span>Atardecer</span><b id="fSet">--</b></li>
+      </ul>
+    </div>
+    <p id="updated" class="updated"></p>
+  </div>
+</header>
+
+<main>
+  <section id="alerts" class="band alerts" aria-live="polite">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Avisos</h2>
+        <button id="notif" class="small" type="button">Activar notificaciones</button>
+      </div>
+      <div id="alertList"></div>
+      <p class="note">Avisos oficiales de AEMET vía Meteoalarm para el Poniente almeriense cuando están disponibles. Si no, la app calcula avisos con umbrales aproximados a los de AEMET para esta zona. Consulta siempre <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos?w=hoy&amp;k=and" target="_blank" rel="noopener">los avisos de AEMET</a> y el <a href="https://www.juntadeandalucia.es/organismos/emergencias112andalucia.html" target="_blank" rel="noopener">112 Andalucía</a>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>Próximas 48 horas</h2>
+      <div class="hours-scroll" id="hoursWrap" tabindex="0" aria-label="Previsión por horas">
+        <div id="hours" class="hours"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band mapband">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Radar de lluvia</h2>
+        <div class="radar-ctl">
+          <button id="play" class="small" type="button" aria-label="Reproducir radar">▶</button>
+          <input id="frame" type="range" min="0" max="0" value="0" aria-label="Momento del radar">
+          <span id="frameTime" class="frame-time">--:--</span>
+        </div>
+      </div>
+      <div id="map" role="region" aria-label="Mapa con radar de lluvia y temperaturas"></div>
+      <p class="note">Radar de las últimas 2 horas, cada 10 minutos (RainViewer). Toca un pueblo para ver su previsión.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap two">
+      <div>
+        <h2>Próximos 10 días</h2>
+        <div id="days" class="days"></div>
+      </div>
+      <div>
+        <h2>El mar</h2>
+        <div id="sea" class="sea"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap">
+    <p>Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsión y mar), <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> (radar), <a href="https://meteoalarm.org/" target="_blank" rel="noopener">Meteoalarm</a> / AEMET (avisos), mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> y <a href="https://carto.com/" target="_blank" rel="noopener">CARTO</a>. Gratis y sin anuncios.</p>
+    <p id="install" hidden><button id="installBtn" class="small" type="button">Instalar en el móvil</button></p>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="alerts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

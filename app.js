@@ -1,0 +1,349 @@
+{
+const PLACES = [
+  { id: 'ejido', name: 'El Ejido', lat: 36.7763, lon: -2.8142 },
+  { id: 'almerimar', name: 'Almerimar', lat: 36.6990, lon: -2.7960 },
+  { id: 'santamaria', name: 'Santa María del Águila', lat: 36.7930, lon: -2.8070 },
+  { id: 'balerma', name: 'Balerma', lat: 36.7290, lon: -2.8880 },
+  { id: 'mojonera', name: 'La Mojonera', lat: 36.7870, lon: -2.7030 },
+  { id: 'vicar', name: 'Vícar', lat: 36.8310, lon: -2.6420 },
+  { id: 'roquetas', name: 'Roquetas de Mar', lat: 36.7640, lon: -2.6150 },
+  { id: 'adra', name: 'Adra', lat: 36.7480, lon: -3.0200 },
+  { id: 'dalias', name: 'Dalías', lat: 36.8210, lon: -2.8710 },
+  { id: 'berja', name: 'Berja', lat: 36.8470, lon: -2.9480 },
+  { id: 'almeria', name: 'Almería', lat: 36.8340, lon: -2.4640 }
+];
+const SEA_POINT = { lat: 36.68, lon: -2.80 }; // frente a Almerimar
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- Iconos ---------- */
+const SUN = '<circle cx="32" cy="32" r="12" fill="#ffc23d"/><g stroke="#ffc23d" stroke-width="4" stroke-linecap="round"><path d="M32 6v7M32 51v7M6 32h7M51 32h7M13.6 13.6l5 5M45.4 45.4l5 5M13.6 50.4l5-5M45.4 18.6l5-5"/></g>';
+const MOON = '<path d="M40 10a20 20 0 1 0 14 34A17 17 0 0 1 40 10z" fill="#e9eefb"/>';
+const CLOUD = (c = '#f4f7fb', s = '#c9d4df') => `<path d="M20 50h28a11 11 0 0 0 0-22 15 15 0 0 0-29-3A12 12 0 0 0 20 50z" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+const DROPS = '<g stroke="#2f8be0" stroke-width="3.5" stroke-linecap="round"><path d="M24 54l-3 7M34 54l-3 7M44 54l-3 7"/></g>';
+const DRIZ = '<g fill="#2f8be0"><circle cx="24" cy="57" r="2.2"/><circle cx="34" cy="59" r="2.2"/><circle cx="44" cy="57" r="2.2"/></g>';
+const BOLT = '<path d="M34 46l-8 12h7l-3 9 10-13h-7l4-8z" fill="#ffc23d" stroke="#e09a00" stroke-width="1"/>';
+const SNOW = '<g fill="#a9d4ff"><circle cx="24" cy="57" r="3"/><circle cx="34" cy="60" r="3"/><circle cx="44" cy="57" r="3"/></g>';
+const FOG = '<g stroke="#c9d4df" stroke-width="4" stroke-linecap="round"><path d="M14 52h36M20 59h30"/></g>';
+const svg = inner => `<svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
+function icon(code, day = 1) {
+  const orb = day ? '<g transform="translate(-8 -8) scale(.8)">' + SUN + '</g>' : '<g transform="translate(-6 -6) scale(.8)">' + MOON + '</g>';
+  if (code === 0) return svg(day ? SUN : MOON);
+  if (code === 1 || code === 2) return svg(orb + CLOUD());
+  if (code === 3) return svg('<g transform="translate(-6 -10)">' + CLOUD('#dfe6ee') + '</g>' + CLOUD());
+  if (code === 45 || code === 48) return svg(CLOUD() + FOG);
+  if (code >= 51 && code <= 57) return svg('<g transform="translate(0 -6)">' + CLOUD() + '</g>' + DRIZ);
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return svg((code >= 80 ? orb : '') + '<g transform="translate(0 -6)">' + CLOUD('#e3e9f0') + '</g>' + DROPS);
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return svg('<g transform="translate(0 -6)">' + CLOUD() + '</g>' + SNOW);
+  if (code >= 95) return svg('<g transform="translate(0 -8)">' + CLOUD('#b9c4d0', '#8e9bab') + '</g>' + BOLT);
+  return svg(CLOUD());
+}
+const DESC = {
+  0: 'Despejado', 1: 'Casi despejado', 2: 'Intervalos nubosos', 3: 'Nublado', 45: 'Niebla', 48: 'Niebla con escarcha',
+  51: 'Llovizna débil', 53: 'Llovizna', 55: 'Llovizna intensa', 56: 'Llovizna helada', 57: 'Llovizna helada intensa',
+  61: 'Lluvia débil', 63: 'Lluvia', 65: 'Lluvia intensa', 66: 'Lluvia helada', 67: 'Lluvia helada intensa',
+  71: 'Nieve débil', 73: 'Nieve', 75: 'Nieve intensa', 77: 'Granizo fino', 80: 'Chubascos débiles', 81: 'Chubascos',
+  82: 'Chubascos fuertes', 85: 'Chubascos de nieve', 86: 'Chubascos de nieve fuertes', 95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta fuerte con granizo'
+};
+function sky(code, day) {
+  if (code >= 95) return 'sky-storm';
+  if (code >= 51) return 'sky-rain';
+  if (code >= 3) return day ? 'sky-cloud-day' : 'sky-cloud-night';
+  return day ? 'sky-clear-day' : 'sky-clear-night';
+}
+function windName(deg) {
+  if (deg == null) return '';
+  if (deg >= 225 && deg <= 315) return 'Poniente';
+  if (deg >= 45 && deg <= 135) return 'Levante';
+  return ['Norte', 'Nordeste', 'Este', 'Sudeste', 'Sur', 'Suroeste', 'Oeste', 'Noroeste'][Math.round(deg / 45) % 8];
+}
+const arrow = deg => `<span style="display:inline-block;transform:rotate(${deg + 180}deg)">↑</span>`;
+const fmtTime = iso => iso ? iso.slice(11, 16) : '--';
+const r0 = v => v == null ? '--' : Math.round(v);
+
+/* ---------- Estado ---------- */
+let place = PLACES.find(p => p.id === store.get('place', 'ejido')) || store.get('customPlace', null) || PLACES[0];
+let data = null, marine = null, map, pins = {}, radarLayers = [], frames = [], frameIdx = 0, playing = null;
+
+function fillSelect() {
+  const sel = $('loc');
+  const opts = PLACES.map(p => `<option value="${p.id}">${esc(p.name)}</option>`);
+  if (place.id === 'gps') opts.unshift(`<option value="gps">${esc(place.name)}</option>`);
+  sel.innerHTML = opts.join('');
+  sel.value = place.id;
+}
+
+/* ---------- Pintado ---------- */
+function renderNow(f) {
+  const c = f.current, d = f.daily;
+  $('hero').className = sky(c.weather_code, c.is_day);
+  $('nowIcon').innerHTML = icon(c.weather_code, c.is_day);
+  $('nowTemp').textContent = r0(c.temperature_2m);
+  $('nowDesc').textContent = DESC[c.weather_code] || '';
+  $('nowRange').textContent = `Máx. ${r0(d.temperature_2m_max[0])}° · Mín. ${r0(d.temperature_2m_min[0])}° · Lluvia ${r0(d.precipitation_probability_max[0])}%`;
+  $('fFeel').textContent = r0(c.apparent_temperature) + '°';
+  $('fWind').innerHTML = `${arrow(c.wind_direction_10m)} ${r0(c.wind_speed_10m)} km/h <small>${esc(windName(c.wind_direction_10m))}</small>`;
+  $('fGust').textContent = r0(c.wind_gusts_10m) + ' km/h';
+  $('fHum').textContent = r0(c.relative_humidity_2m) + '%';
+  $('fPres').textContent = r0(c.pressure_msl) + ' hPa';
+  const nowH = hourIndex(f);
+  $('fUv').textContent = nowH >= 0 ? `${r0(f.hourly.uv_index[nowH])} (máx. ${r0(d.uv_index_max[0])})` : r0(d.uv_index_max[0]);
+  $('fRise').textContent = fmtTime(d.sunrise[0]);
+  $('fSet').textContent = fmtTime(d.sunset[0]);
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = c.is_day ? (c.weather_code >= 51 ? '#28394b' : c.weather_code >= 3 ? '#4d6378' : '#0f6fc4') : '#08142b';
+}
+function hourIndex(f) {
+  const now = new Date(); const key = localIso(now).slice(0, 13);
+  return f.hourly.time.findIndex(t => t.slice(0, 13) === key);
+}
+function localIso(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function renderHours(f) {
+  const H = f.hourly; let start = hourIndex(f); if (start < 0) start = 0;
+  const cells = [];
+  for (let i = start; i < Math.min(start + 48, H.time.length); i++) {
+    const t = H.time[i], h = t.slice(11, 13);
+    if (h === '00' && i !== start) cells.push(`<div class="daysep">${esc(WX.dayLabel(t))}</div>`);
+    const p = H.precipitation_probability[i] ?? 0;
+    cells.push(`<div class="hour${i === start ? ' day0' : ''}">
+      <span class="h">${i === start ? 'Ahora' : h + ':00'}</span>${icon(H.weather_code[i], H.is_day[i])}
+      <span class="t">${r0(H.temperature_2m[i])}°</span>
+      <span class="pb" title="Probabilidad de lluvia"><i style="height:${p}%"></i></span>
+      <span class="p">${p >= 10 ? p + '%' : ''}</span>
+      <span class="w">${arrow(H.wind_direction_10m[i])} ${r0(H.wind_speed_10m[i])}</span></div>`);
+  }
+  $('hours').innerHTML = cells.join('');
+  $('hoursWrap').scrollLeft = 0;
+}
+function renderDays(f) {
+  const D = f.daily;
+  const lo = Math.min(...D.temperature_2m_min), hi = Math.max(...D.temperature_2m_max), span = Math.max(1, hi - lo);
+  $('days').innerHTML = D.time.map((t, i) => {
+    const a = (D.temperature_2m_min[i] - lo) / span * 100, b = (D.temperature_2m_max[i] - lo) / span * 100;
+    const name = i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : new Date(t + 'T12:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' });
+    const rain = D.precipitation_sum[i] >= 0.5 ? `${D.precipitation_sum[i].toFixed(1)} mm · ` : '';
+    return `<div class="day"><span class="n">${esc(name)}</span>${icon(D.weather_code[i], 1)}
+      <span class="p">${D.precipitation_probability_max[i] >= 10 ? D.precipitation_probability_max[i] + '%' : ''}</span>
+      <span class="lo">${r0(D.temperature_2m_min[i])}°</span>
+      <span class="bar"><i style="left:${a}%;right:${100 - b}%"></i></span>
+      <span class="hi">${r0(D.temperature_2m_max[i])}°</span>
+      <span class="x">${esc(DESC[D.weather_code[i]] || '')} · ${rain}rachas ${r0(D.wind_gusts_10m_max[i])} km/h ${esc(windName(D.wind_direction_10m_dominant[i]))}</span></div>`;
+  }).join('');
+}
+function renderSea(m) {
+  if (!m || !m.current) { $('sea').innerHTML = '<p class="note">Sin datos del mar ahora mismo.</p>'; return; }
+  const c = m.current;
+  const state = h => h < 0.1 ? 'Calma' : h < 0.5 ? 'Rizada' : h < 1.25 ? 'Marejadilla' : h < 2.5 ? 'Marejada' : h < 4 ? 'Fuerte marejada' : 'Mar gruesa';
+  $('sea').innerHTML = `
+    <div><span>Agua</span><b>${r0(c.sea_surface_temperature)}°</b></div>
+    <div><span>Olas</span><b>${c.wave_height == null ? '--' : c.wave_height.toFixed(1)} m</b></div>
+    <div class="wide"><span>Estado del mar frente a Almerimar</span><b>${esc(state(c.wave_height ?? 0))}</b><br><small>Periodo ${r0(c.wave_period)} s · olas del ${esc(windName(c.wave_direction))}</small></div>`;
+}
+let lastAlerts = [];
+function renderAlerts(list, official) {
+  lastAlerts = list;
+  const box = $('alertList');
+  if (!list.length) {
+    box.innerHTML = `<div class="calm"><i></i><div><b>Sin avisos</b><br><span class="note" style="margin:0">${official ? 'AEMET no tiene avisos activos para el Poniente almeriense.' : 'No se esperan fenómenos adversos en los próximos 3 días.'}</span></div></div>`;
+    return;
+  }
+  box.innerHTML = list.map(a => `<div class="alert ${a.level}"><span class="lvl">${esc(a.levelName)}</span>
+    <div><h3>${esc(a.title)}</h3><p>${esc(a.text)}</p><p>${a.source === 'aemet' ? 'Aviso oficial de AEMET' : 'Calculado por la app'}</p></div></div>`).join('');
+}
+
+/* ---------- Mapa ---------- */
+function initMap() {
+  if (!window.L) { $('map').innerHTML = '<p class="err">No se pudo cargar el mapa.</p>'; return; }
+  map = L.map('map', { zoomControl: true, attributionControl: true }).setView([36.78, -2.76], 10);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18, subdomains: 'abcd',
+    attribution: '© OpenStreetMap · © CARTO · Radar RainViewer'
+  }).addTo(map);
+  PLACES.forEach(p => {
+    const m = L.marker([p.lat, p.lon], { icon: pinIcon(p, null) }).addTo(map);
+    m.on('click', () => choose(p));
+    pins[p.id] = m;
+  });
+  loadRadar();
+}
+function pinIcon(p, c) {
+  const html = `<div class="pin${p.id === place.id ? ' sel' : ''}">${c ? icon(c.weather_code, c.is_day) : ''}${c ? r0(c.temperature_2m) + '° ' : ''}${esc(p.name)}</div>`;
+  return L.divIcon({ html, className: '', iconSize: null, iconAnchor: [10, 12] });
+}
+async function loadPins() {
+  if (!map) return;
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+      latitude: PLACES.map(p => p.lat).join(','), longitude: PLACES.map(p => p.lon).join(','),
+      current: 'temperature_2m,weather_code,is_day', timezone: 'Europe/Madrid'
+    });
+    const arr = await WX.getJSON(url);
+    (Array.isArray(arr) ? arr : [arr]).forEach((r, i) => { const p = PLACES[i]; pins[p.id].setIcon(pinIcon(p, r.current)); pins[p.id]._c = r.current; });
+  } catch (e) { /* los pines se quedan sin temperatura */ }
+}
+function refreshPinSel() { PLACES.forEach(p => pins[p.id] && pins[p.id].setIcon(pinIcon(p, pins[p.id]._c))); }
+async function loadRadar() {
+  try {
+    const j = await WX.getJSON('https://api.rainviewer.com/public/weather-maps.json');
+    radarLayers.forEach(l => map.removeLayer(l));
+    frames = (j.radar && j.radar.past) || [];
+    radarLayers = frames.map(fr => L.tileLayer(`${j.host}${fr.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0, maxNativeZoom: 7, maxZoom: 18, zIndex: 5 }));
+    radarLayers.forEach(l => l.addTo(map));
+    const s = $('frame'); s.max = Math.max(0, frames.length - 1);
+    showFrame(frames.length - 1);
+  } catch (e) { $('frameTime').textContent = 'sin radar'; }
+}
+function showFrame(i) {
+  if (!frames.length) return;
+  frameIdx = (i + frames.length) % frames.length;
+  radarLayers.forEach((l, k) => l.setOpacity(k === frameIdx ? 0.72 : 0));
+  $('frame').value = frameIdx;
+  const d = new Date(frames[frameIdx].time * 1000);
+  $('frameTime').textContent = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+}
+function togglePlay() {
+  if (playing) { clearInterval(playing); playing = null; $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Reproducir radar'); return; }
+  $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', 'Pausar radar');
+  playing = setInterval(() => showFrame(frameIdx + 1), 700);
+}
+
+/* ---------- Carga ---------- */
+async function load() {
+  $('updated').textContent = 'Actualizando…';
+  const cached = store.get('cache-' + place.id, null);
+  if (cached && !data) { data = cached.f; marine = cached.m; paint(false); }
+  try {
+    const [f, m] = await Promise.all([
+      WX.getJSON(WX.forecastUrl(place.lat, place.lon)),
+      WX.getJSON(WX.marineUrl(SEA_POINT.lat, SEA_POINT.lon)).catch(() => null)
+    ]);
+    data = f; marine = m;
+    store.set('cache-' + place.id, { f, m, at: Date.now() });
+    paint(true);
+  } catch (e) {
+    $('updated').textContent = data ? 'Sin conexión: mostrando los últimos datos guardados.' : 'No se pudo cargar la previsión. Revisa la conexión.';
+  }
+  loadPins();
+}
+async function paint(fresh) {
+  renderNow(data); renderHours(data); renderDays(data); renderSea(marine);
+  const at = fresh ? new Date() : new Date(store.get('cache-' + place.id, {}).at || Date.now());
+  $('updated').textContent = `${place.name} · actualizado a las ${at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+  const calc = WX.computeAlerts(data, marine), forPlace = place.id;
+  renderAlerts(calc, false);
+  if (!fresh) return;
+  const off = await WX.fetchOfficial();
+  if (forPlace !== place.id) return;
+  const shown = off && off.length ? off : calc;
+  renderAlerts(shown, off !== null);
+  notifyNew(shown);
+}
+function choose(p) {
+  place = p; data = null;
+  store.set('place', p.id);
+  if (p.id === 'gps') store.set('customPlace', p);
+  saveCfg();
+  fillSelect(); refreshPinSel();
+  if (map && p.id !== 'gps') map.panTo([p.lat, p.lon]);
+  load();
+  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+/* ---------- Notificaciones ---------- */
+// El service worker no ve localStorage: le dejamos la localidad en Cache Storage.
+function saveCfg() {
+  if (!('caches' in window)) return;
+  caches.open('cfg').then(c => c.put('cfg.json', new Response(JSON.stringify({ lat: place.lat, lon: place.lon, name: place.name })))).catch(() => {});
+}
+function notifState() {
+  const b = $('notif');
+  if (!('Notification' in window)) { b.hidden = true; return; }
+  b.textContent = Notification.permission === 'granted' ? 'Notificaciones activadas' : 'Activar notificaciones';
+  b.disabled = Notification.permission === 'granted';
+}
+async function askNotif() {
+  try {
+    const p = await Notification.requestPermission();
+    notifState();
+    if (p === 'granted') {
+      const reg = await navigator.serviceWorker?.ready;
+      if (reg && 'periodicSync' in reg) { try { await reg.periodicSync.register('avisos', { minInterval: 3 * 3600e3 }); } catch (e) {} }
+      notifyNew(lastAlerts, true);
+    }
+  } catch (e) {}
+}
+async function notifyNew(list, force) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const seen = store.get('seenAlerts', {});
+  const reg = await navigator.serviceWorker?.getRegistration();
+  for (const a of list) {
+    const key = a.kind + '|' + a.level + '|' + String(a.when).slice(0, 10);
+    if (seen[key] && !force) continue;
+    seen[key] = Date.now();
+    const title = `Aviso ${a.levelName.toLowerCase()}: ${a.title}`;
+    try { reg ? reg.showNotification(title, { body: a.text, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: key }) : new Notification(title, { body: a.text }); } catch (e) {}
+  }
+  store.set('seenAlerts', seen);
+}
+
+/* ---------- Inicio ---------- */
+fillSelect();
+$('loc').addEventListener('change', e => { const p = PLACES.find(x => x.id === e.target.value); if (p) choose(p); });
+$('gps').addEventListener('click', () => {
+  if (!navigator.geolocation) return;
+  $('gps').textContent = 'Buscando…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    $('gps').textContent = 'Mi ubicación';
+    const p = { id: 'gps', name: 'Mi ubicación', lat: +pos.coords.latitude.toFixed(4), lon: +pos.coords.longitude.toFixed(4) };
+    choose(p);
+    if (map) map.setView([p.lat, p.lon], 10);
+  }, () => { $('gps').textContent = 'Sin permiso de ubicación'; }, { timeout: 10000 });
+});
+$('play').addEventListener('click', togglePlay);
+$('frame').addEventListener('input', e => { if (playing) togglePlay(); showFrame(+e.target.value); });
+$('notif').addEventListener('click', askNotif);
+notifState();
+saveCfg();
+initMap();
+load();
+setInterval(() => { if (!document.hidden) { load(); loadRadar(); } }, 10 * 60e3);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { const c = store.get('cache-' + place.id, {}); if (!c.at || Date.now() - c.at > 10 * 60e3) { load(); loadRadar(); } }
+});
+
+let deferred;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').hidden = false; });
+$('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('install').hidden = true; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+
+/* ---------- Botón Actualizar: baja la última versión de la app y recarga ---------- */
+$('upd').addEventListener('click', async () => {
+  const b = $('upd');
+  b.disabled = true; b.textContent = 'Buscando…';
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      await reg.update();
+      const w = reg.installing || reg.waiting;
+      if (w) {
+        await new Promise(res => {
+          const go = () => { if (w.state === 'installed' || w.state === 'activated') res(); };
+          w.addEventListener('statechange', go); go(); setTimeout(res, 8000);
+        });
+        (reg.waiting || w).postMessage('skip');
+      }
+    }
+    if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('shell-')).map(k => caches.delete(k))); }
+    b.textContent = 'Recargando…';
+  } catch (e) {}
+  setTimeout(() => location.reload(), 300);
+});
+}
